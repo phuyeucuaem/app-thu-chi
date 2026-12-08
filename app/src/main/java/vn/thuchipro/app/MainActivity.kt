@@ -25,7 +25,7 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private val CREATE_BACKUP=71; private val RESTORE_BACKUP=72
 
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); window.statusBarColor=bg; window.navigationBarColor=bg; render(); handleQuick() }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); window.statusBarColor=bg; window.navigationBarColor=bg; render(); ThuChiWidget.refresh(this); handleQuick() }
     override fun onNewIntent(intent: Intent?) { super.onNewIntent(intent); setIntent(intent); handleQuick() }
     private fun handleQuick(){ val t=intent.getStringExtra("quick_type"); if(t=="THU"||t=="CHI"){intent.removeExtra("quick_type"); showEntry(t)} }
 
