@@ -7,9 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class ThuChiWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) { ids.forEach { update(context,manager,it) } }
@@ -17,6 +14,8 @@ class ThuChiWidget : AppWidgetProvider() {
         private val GREEN = 0xFF35CD80.toInt()
         private val RED = 0xFFF55B5B.toInt()
         private val MUTED = 0xFFA0AABA.toInt()
+        private val IN_IDS = intArrayOf(R.id.widget_in_1, R.id.widget_in_2, R.id.widget_in_3)
+        private val OUT_IDS = intArrayOf(R.id.widget_out_1, R.id.widget_out_2, R.id.widget_out_3)
 
         fun refresh(c: Context) { val m=AppWidgetManager.getInstance(c); val ids=m.getAppWidgetIds(ComponentName(c,ThuChiWidget::class.java)); ids.forEach{update(c,m,it)} }
 
@@ -35,9 +34,9 @@ class ThuChiWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.widget_balance,Store.money(balance))
             v.setTextColor(R.id.widget_balance,if(balance>=0)GREEN else RED)
 
-            // Hàng 2: Thu gần nhất | Chi gần nhất
-            showLast(v,incomes.firstOrNull(),"+",GREEN,R.id.widget_last_income_amount,R.id.widget_last_income_info)
-            showLast(v,expenses.firstOrNull(),"−",RED,R.id.widget_last_expense_amount,R.id.widget_last_expense_info)
+            // Hàng 2: 3 khoản thu gần nhất | 3 khoản chi gần nhất (chỉ số tiền, ngày giờ xem trong app)
+            showLatest(v,incomes,"+",GREEN,IN_IDS)
+            showLatest(v,expenses,"−",RED,OUT_IDS)
 
             // Hàng 3: nút THU / CHI
             v.setOnClickPendingIntent(R.id.widget_income, pending(c,"THU",101))
@@ -45,15 +44,18 @@ class ThuChiWidget : AppWidgetProvider() {
             m.updateAppWidget(id,v)
         }
 
-        private fun showLast(v:RemoteViews,e:Entry?,sign:String,color:Int,amountId:Int,infoId:Int) {
-            if(e==null){
-                v.setTextViewText(amountId,"Chưa có")
-                v.setTextColor(amountId,MUTED)
-                v.setTextViewText(infoId,"")
-            } else {
-                v.setTextViewText(amountId,sign+Store.money(e.amount))
-                v.setTextColor(amountId,color)
-                v.setTextViewText(infoId,e.category+" · "+SimpleDateFormat("dd/MM HH:mm",Locale.forLanguageTag("vi")).format(Date(e.time)))
+        private fun showLatest(v:RemoteViews,items:List<Entry>,sign:String,color:Int,ids:IntArray) {
+            ids.forEachIndexed { i,viewId ->
+                val e=items.getOrNull(i)
+                if(e!=null){
+                    v.setTextViewText(viewId,sign+Store.money(e.amount))
+                    v.setTextColor(viewId,color)
+                } else if(i==0){
+                    v.setTextViewText(viewId,"Chưa có")
+                    v.setTextColor(viewId,MUTED)
+                } else {
+                    v.setTextViewText(viewId,"")
+                }
             }
         }
 

@@ -22,7 +22,7 @@
                 android:gravity="start"
                 android:text="Tổng thu"
                 android:textColor="#35CD80"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_total_income"
@@ -30,10 +30,9 @@
                 android:layout_height="wrap_content"
                 android:gravity="start"
                 android:maxLines="1"
-                android:paddingTop="2dp"
                 android:text="0 đ"
                 android:textColor="#35CD80"
-                android:textSize="14sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -48,7 +47,7 @@
                 android:gravity="center"
                 android:text="Còn lại"
                 android:textColor="#A0AABA"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_balance"
@@ -56,7 +55,6 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:maxLines="1"
-                android:paddingTop="2dp"
                 android:text="0 đ"
                 android:textColor="#35CD80"
                 android:textSize="17sp"
@@ -74,7 +72,7 @@
                 android:gravity="end"
                 android:text="Tổng chi"
                 android:textColor="#F55B5B"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_total_expense"
@@ -82,15 +80,14 @@
                 android:layout_height="wrap_content"
                 android:gravity="end"
                 android:maxLines="1"
-                android:paddingTop="2dp"
                 android:text="0 đ"
                 android:textColor="#F55B5B"
-                android:textSize="14sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Hàng 2: Thu gần nhất | Chi gần nhất -->
+    <!-- Hàng 2: 3 khoản thu gần nhất | 3 khoản chi gần nhất (chỉ số tiền) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -112,26 +109,35 @@
                 android:textColor="#A0AABA"
                 android:textSize="11sp" />
             <TextView
-                android:id="@+id/widget_last_income_amount"
+                android:id="@+id/widget_in_1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:gravity="start"
                 android:maxLines="1"
                 android:text="Chưa có"
+                android:textColor="#A0AABA"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/widget_in_2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="start"
+                android:maxLines="1"
+                android:text=""
                 android:textColor="#35CD80"
                 android:textSize="14sp"
                 android:textStyle="bold" />
             <TextView
-                android:id="@+id/widget_last_income_info"
+                android:id="@+id/widget_in_3"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:gravity="start"
                 android:maxLines="1"
                 android:text=""
-                android:textColor="#A0AABA"
-                android:textSize="11sp" />
+                android:textColor="#35CD80"
+                android:textSize="14sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
@@ -148,26 +154,35 @@
                 android:textColor="#A0AABA"
                 android:textSize="11sp" />
             <TextView
-                android:id="@+id/widget_last_expense_amount"
+                android:id="@+id/widget_out_1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:gravity="end"
                 android:maxLines="1"
                 android:text="Chưa có"
+                android:textColor="#A0AABA"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/widget_out_2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:maxLines="1"
+                android:text=""
                 android:textColor="#F55B5B"
                 android:textSize="14sp"
                 android:textStyle="bold" />
             <TextView
-                android:id="@+id/widget_last_expense_info"
+                android:id="@+id/widget_out_3"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:gravity="end"
                 android:maxLines="1"
                 android:text=""
-                android:textColor="#A0AABA"
-                android:textSize="11sp" />
+                android:textColor="#F55B5B"
+                android:textSize="14sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
