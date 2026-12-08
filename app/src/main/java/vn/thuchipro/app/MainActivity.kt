@@ -92,6 +92,6 @@ class MainActivity : Activity() {
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);if(bold)typeface=Typeface.DEFAULT_BOLD}
     private fun action(label:String,color:Int,click:()->Unit)=TextView(this).apply{text=label;textSize=15f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);typeface=Typeface.DEFAULT_BOLD;background=round(color,14);setOnClickListener{click()}}
     private fun space(w:Int)=View(this)
-    private fun round(color:Int,r:Float):android.graphics.drawable.GradientDrawable=android.graphics.drawable.GradientDrawable().apply{setColor(color);cornerRadius=dp(r.toInt()).toFloat()}
+    private fun round(color:Int,r:Int):android.graphics.drawable.GradientDrawable=android.graphics.drawable.GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat()}
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
 }
