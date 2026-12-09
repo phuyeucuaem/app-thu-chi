@@ -3,8 +3,6 @@ package vn.thuchipro.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -23,7 +21,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.UUID
 
 class MainActivity : Activity() {
     private lateinit var ui: Ui
@@ -31,7 +28,8 @@ class MainActivity : Activity() {
     private lateinit var topBar: LinearLayout
     private lateinit var titleView: TextView
     private lateinit var content: FrameLayout
-    private lateinit var bottomBar: LinearLayout
+    private lateinit var bottomHolder: LinearLayout   // vùng nền chứa thanh điều hướng nổi
+    private lateinit var bottomBar: LinearLayout      // chính thanh điều hướng (hình viên thuốc)
     private lateinit var entryScreen: EntryScreen
     private lateinit var calendarScreen: CalendarScreen
     private lateinit var reportScreen: ReportScreen
@@ -47,14 +45,14 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Pal.bar; window.navigationBarColor = Pal.bar
+        window.statusBarColor = Pal.bar; window.navigationBarColor = Pal.bg
         ui = Ui(this)
         entryScreen = EntryScreen(this, ui); calendarScreen = CalendarScreen(this, ui); reportScreen = ReportScreen(this, ui)
         utilityScreen = UtilityScreen(ui); moreScreen = MoreScreen(this, ui)
         tab = savedInstanceState?.getInt("tab", 0) ?: 0
         buildFrame()
         showTab(tab)
-        ThuChiWidget.refresh(this); QuickWidget.refresh(this)
+        ThuChiWidget.refresh(this)
         handleQuick()
     }
 
@@ -65,14 +63,10 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
     override fun onBackPressed() { if (tab != 0) showTab(0) else super.onBackPressed() }
 
-    /** Mở từ widget: hộp nhập tiền hiện ngay; widget của một mục sẽ điền sẵn tên mục. */
+    /** Mở từ nút THU / CHI của widget: hộp nhập tiền hiện ngay. */
     private fun handleQuick() {
         val t = intent.getStringExtra("quick_type")
-        if (t == "THU" || t == "CHI") {
-            val cat = intent.getStringExtra("quick_category") ?: ""
-            intent.removeExtra("quick_type"); intent.removeExtra("quick_category")
-            showEntry(t, cat)
-        }
+        if (t == "THU" || t == "CHI") { intent.removeExtra("quick_type"); showEntry(t) }
     }
 
     // ---------------------------------------------------------------- khung: thanh tiêu đề / nội dung / thanh điều hướng dưới
@@ -83,10 +77,13 @@ class MainActivity : Activity() {
         titleView = ui.txt("", 21f, Color.WHITE, true).apply { gravity = Gravity.CENTER_VERTICAL }
         topBar.addView(titleView, LinearLayout.LayoutParams(0, ui.dp(56), 1f))
         content = FrameLayout(this)
-        bottomBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Pal.bar) }
+        // Thanh điều hướng bo tròn kiểu viên thuốc, nổi trên nền: viền sáng mảnh, mục đang chọn có viên sáng bên trong
+        bottomBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = ui.outline(Pal.panel, Color.rgb(74, 83, 102), 36, 1) }
+        bottomHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Pal.bg) }
+        bottomHolder.addView(bottomBar, LinearLayout.LayoutParams(-1, ui.dp(72)))
         root.addView(topBar, LinearLayout.LayoutParams(-1, -2))
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(bottomBar, LinearLayout.LayoutParams(-1, -2))
+        root.addView(bottomHolder, LinearLayout.LayoutParams(-1, -2))
         fitSystemBars(root)   // chừa chỗ cho giọt nước / tai thỏ / thanh trạng thái / thanh điều hướng
         setContentView(root)
         root.requestApplyInsets()
@@ -111,7 +108,7 @@ class MainActivity : Activity() {
     private fun applyInsets() {
         topBar.setPadding(ui.dp(18) + insL, insT, ui.dp(18) + insR, 0)
         content.setPadding(insL, 0, insR, 0)
-        bottomBar.setPadding(insL, 0, insR, insB)
+        bottomHolder.setPadding(ui.dp(14) + insL, ui.dp(6), ui.dp(14) + insR, ui.dp(10) + insB)
     }
 
     private fun showTab(i: Int, scrollY: Int = 0) {
@@ -140,10 +137,17 @@ class MainActivity : Activity() {
         bottomBar.removeAllViews()
         for (i in 0 until LABELS.size) {
             val sel = i == tab
-            val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setOnClickListener { if (i != tab) showTab(i) } }
-            item.addView(ImageView(this).apply { setImageResource(ICONS[i]); setColorFilter(if (sel) Color.WHITE else Pal.muted) }, LinearLayout.LayoutParams(ui.dp(26), ui.dp(26)))
-            if (sel) item.addView(ui.txt(LABELS[i], 12f, Color.WHITE, true).apply { setPadding(0, ui.dp(2), 0, 0) })
-            bottomBar.addView(item, LinearLayout.LayoutParams(0, ui.dp(64), 1f))
+            val color = if (sel) Color.WHITE else Color.rgb(205, 210, 220)
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                if (sel) background = ui.round(Pal.select, 30)     // viên sáng bo tròn sau mục đang chọn
+                setOnClickListener { if (i != tab) showTab(i) }
+            }
+            item.addView(ImageView(this).apply { setImageResource(ICONS[i]); setColorFilter(color) }, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))
+            // Chữ rộng vừa đủ và căn giữa ngay dưới biểu tượng (trước đây chữ bị căn trái nên lệch so với biểu tượng)
+            item.addView(ui.txt(LABELS[i], 11f, color, true).apply { gravity = Gravity.CENTER; maxLines = 1 },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(3) })
+            bottomBar.addView(item, ui.lpM(0, -1, 1f, 4, 6, 4, 6))
         }
     }
 
@@ -160,8 +164,8 @@ class MainActivity : Activity() {
             .setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ -> Store.delete(this, e.id); reload() }.show()
     }
 
-    /** Hộp nhập một khoản thu / chi. category điền sẵn khi mở từ mục nhập nhanh hoặc widget của mục. */
-    fun showEntry(type: String, category: String = "") {
+    /** Hộp nhập một khoản thu / chi. */
+    fun showEntry(type: String) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(12), ui.dp(20), 0) }
         // Số tiền: chỉ hiện bàn phím SỐ (chỉ nhận chữ số 0-9)
         val amount = EditText(this).apply { hint = "Số tiền (VNĐ)"; inputType = InputType.TYPE_CLASS_NUMBER; imeOptions = EditorInfo.IME_ACTION_NEXT; setTextColor(Color.WHITE); setHintTextColor(Pal.muted) }
@@ -170,7 +174,6 @@ class MainActivity : Activity() {
         val cat = EditText(this).apply { hint = if (type == "THU") "Nguồn tiền (ví dụ: Lương, bán hàng)" else "Mục đích chi (ví dụ: Ăn uống, xăng xe)"; inputType = textType; imeOptions = EditorInfo.IME_ACTION_NEXT; setTextColor(Color.WHITE); setHintTextColor(Pal.muted) }
         val note = EditText(this).apply { hint = "Ghi chú (không bắt buộc)"; inputType = textType; imeOptions = EditorInfo.IME_ACTION_DONE; setTextColor(Color.WHITE); setHintTextColor(Pal.muted) }
         attachMoneyFormatter(amount)
-        if (category.isNotBlank()) cat.setText(category)
         box.addView(amount); box.addView(cat); box.addView(note)
         // "Hủy" dùng nút trung lập nên nằm sát mép TRÁI hộp thoại, "Lưu" vẫn ở mép phải: xa nhau để không bấm nhầm
         val dialog = AlertDialog.Builder(this).setTitle(if (type == "THU") "Ghi khoản thu" else "Ghi khoản chi").setView(box).setNeutralButton("Hủy", null).setPositiveButton("Lưu", null).create()
@@ -186,79 +189,6 @@ class MainActivity : Activity() {
         note.setOnEditorActionListener { _, actionId, _ -> if (actionId == EditorInfo.IME_ACTION_DONE) { submit(); true } else false }
         dialog.setOnShowListener { amount.requestFocus(); dialog.getButton(-1).setOnClickListener { submit() } }
         dialog.show()
-    }
-
-    /** Thêm (s = null) hoặc sửa một mục nhập nhanh: tên, loại THU/CHI và mục tiêu mỗi tháng (không bắt buộc). */
-    fun editShortcut(s: Shortcut?) {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(12), ui.dp(20), 0) }
-        val textType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        val name = EditText(this).apply { hint = "Tên mục (ví dụ: Đi chợ)"; inputType = textType; imeOptions = EditorInfo.IME_ACTION_NEXT; setTextColor(Color.WHITE); setHintTextColor(Pal.muted) }
-        if (s != null) name.setText(s.name)
-
-        var type = s?.type ?: "CHI"
-        val chi = ui.txt("CHI", 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
-        val thu = ui.txt("THU", 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
-        fun paint() {
-            chi.background = ui.round(if (type == "CHI") Pal.red else Pal.line, 12)
-            thu.background = ui.round(if (type == "THU") Pal.green else Pal.line, 12)
-        }
-        chi.setOnClickListener { type = "CHI"; paint() }
-        thu.setOnClickListener { type = "THU"; paint() }
-        paint()
-        val typeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(10), 0, ui.dp(6)) }
-        typeRow.addView(chi, LinearLayout.LayoutParams(0, ui.dp(40), 1f))
-        typeRow.addView(View(this), LinearLayout.LayoutParams(ui.dp(10), 1))
-        typeRow.addView(thu, LinearLayout.LayoutParams(0, ui.dp(40), 1f))
-
-        val goal = EditText(this).apply { hint = "Mục tiêu mỗi tháng, VNĐ (không bắt buộc)"; inputType = InputType.TYPE_CLASS_NUMBER; imeOptions = EditorInfo.IME_ACTION_DONE; setTextColor(Color.WHITE); setHintTextColor(Pal.muted) }
-        attachMoneyFormatter(goal)
-        if (s != null && s.goal > 0) goal.setText(s.goal.toString())
-
-        box.addView(name); box.addView(typeRow); box.addView(goal)
-        box.addView(ui.txt("Mục tiêu dùng để theo dõi: đã chi / thu bao nhiêu so với mục tiêu trong tháng này.", 12f, Pal.muted).apply { setPadding(0, ui.dp(8), 0, ui.dp(4)) })
-
-        val dialog = AlertDialog.Builder(this).setTitle(if (s == null) "Thêm mục nhập nhanh" else "Sửa mục nhập nhanh").setView(box)
-            .setNeutralButton("Hủy", null).setPositiveButton("Lưu", null).create()
-        if (s != null) {
-            // Xóa nằm trong thân hộp thoại, tách xa nút Lưu để không bấm nhầm
-            box.addView(ui.txt("Xóa mục này", 14f, Pal.red, true).apply {
-                setPadding(0, ui.dp(12), 0, ui.dp(12))
-                setOnClickListener { dialog.dismiss(); confirmDeleteShortcut(s) }
-            })
-        }
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        fun submit() {
-            val n = name.text.toString().trim()
-            if (n.isBlank()) { name.error = "Hãy nhập tên mục"; name.requestFocus(); return }
-            val g = if (goal.text.toString().isBlank()) 0L else parseMoney(goal.text.toString())
-            if (g == null || g < 0) { goal.error = "Số tiền không hợp lệ"; goal.requestFocus(); return }
-            ShortcutStore.upsert(this, Shortcut(s?.id ?: UUID.randomUUID().toString(), n, type, g))
-            dialog.dismiss(); reload()
-        }
-        goal.setOnEditorActionListener { _, actionId, _ -> if (actionId == EditorInfo.IME_ACTION_DONE) { submit(); true } else false }
-        dialog.setOnShowListener { name.requestFocus(); dialog.getButton(-1).setOnClickListener { submit() } }
-        dialog.show()
-    }
-
-    private fun confirmDeleteShortcut(s: Shortcut) {
-        AlertDialog.Builder(this).setTitle("Xóa mục \"${s.name}\"?")
-            .setMessage("Các giao dịch đã ghi vẫn được giữ nguyên. Widget của mục này (nếu có) sẽ hiện \"Mục đã bị xóa\" và bạn có thể gỡ khỏi màn hình chính.")
-            .setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ -> ShortcutStore.remove(this, s.id); reload() }.show()
-    }
-
-    /** Đặt widget nhập nhanh của mục này ra màn hình chính. */
-    fun pinWidget(s: Shortcut) {
-        ShortcutStore.setPending(this, s.id)   // widget sắp được tạo sẽ tự gắn với mục này
-        if (Build.VERSION.SDK_INT >= 26) {
-            val m = AppWidgetManager.getInstance(this)
-            if (m.isRequestPinAppWidgetSupported()) {
-                m.requestPinAppWidget(ComponentName(this, QuickWidget::class.java), null, null)
-                return
-            }
-        }
-        AlertDialog.Builder(this).setTitle("Thêm widget thủ công")
-            .setMessage("Máy chưa cho thêm widget trực tiếp từ app. Hãy nhấn giữ vào chỗ trống trên màn hình chính, chọn Widget, tìm Thu Chi và kéo \"Nhập nhanh\" ra. Widget đó sẽ gắn với mục \"${s.name}\".")
-            .setPositiveButton("Đã hiểu", null).show()
     }
 
     // ---------------------------------------------------------------- ô số tiền có dấu chấm ngăn cách hàng nghìn

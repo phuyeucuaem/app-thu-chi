@@ -21,7 +21,6 @@ object Store {
     fun save(c: Context, entries: List<Entry>) {
         c.getSharedPreferences(PREF,0).edit().putString(KEY, entriesJson(entries).toString()).apply()
         ThuChiWidget.refresh(c)
-        QuickWidget.refresh(c)
     }
     fun add(c: Context, type: String, amount: Long, category: String, note: String) {
         val list = all(c); list.add(0, Entry(UUID.randomUUID().toString(),type,amount,category,note,System.currentTimeMillis())); save(c,list)
@@ -45,28 +44,15 @@ object Store {
 
     /**
      * Khôi phục từ tệp sao lưu. Hiểu cả hai định dạng:
-     *  - bản cũ: một mảng JSON các giao dịch;
-     *  - bản mới: {"entries": [...], "shortcuts": [...]} (có thêm các mục nhập nhanh).
+     *  - mảng JSON các giao dịch (định dạng hiện tại và của các bản cũ);
+     *  - {"entries": [...], ...} (tệp sao lưu của bản có "mục nhập nhanh"; phần mục nhập nhanh được bỏ qua).
      * Đọc và kiểm tra xong toàn bộ rồi mới ghi, nên tệp hỏng sẽ không làm mất dữ liệu đang có.
      */
     fun replace(c: Context, json: String) {
         val t = json.trim()
-        if (t.startsWith("[")) {
-            save(c, parseEntries(JSONArray(t)))
-        } else {
-            val o = JSONObject(t)
-            val entries = parseEntries(o.getJSONArray("entries"))
-            val shortcuts = if (o.has("shortcuts")) ShortcutStore.parse(o.getJSONArray("shortcuts")) else null
-            save(c, entries)
-            if (shortcuts != null) ShortcutStore.save(c, shortcuts)
-        }
+        val entries = if (t.startsWith("[")) parseEntries(JSONArray(t)) else parseEntries(JSONObject(t).getJSONArray("entries"))
+        save(c, entries)
     }
 
-    fun export(c: Context): String {
-        val o = JSONObject()
-        o.put("version", 2)
-        o.put("entries", entriesJson(all(c)))
-        o.put("shortcuts", ShortcutStore.toJson(c))
-        return o.toString(2)
-    }
+    fun export(c: Context): String = entriesJson(all(c)).toString(2)
 }

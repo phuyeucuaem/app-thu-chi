@@ -24,7 +24,7 @@ class MoreScreen(private val a: MainActivity, private val ui: Ui) {
 
         body.addView(ui.txt("DỮ LIỆU", 13f, Pal.muted, true).apply { setPadding(0, 0, 0, ui.dp(8)) })
         val group = ui.col().apply { background = ui.round(Pal.panel, 14) }
-        group.addView(item("Sao lưu dữ liệu", "Xuất toàn bộ giao dịch và các mục nhập nhanh ra một tệp") { a.backupExport() })
+        group.addView(item("Sao lưu dữ liệu", "Xuất toàn bộ giao dịch ra một tệp") { a.backupExport() })
         group.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))
         group.addView(item("Khôi phục dữ liệu", "Nạp lại từ tệp sao lưu (thay thế dữ liệu hiện tại)") { a.backupImport() })
         body.addView(group)
@@ -32,8 +32,7 @@ class MoreScreen(private val a: MainActivity, private val ui: Ui) {
         body.addView(ui.txt("Dữ liệu được lưu trên điện thoại. Hãy sao lưu định kỳ để tránh mất dữ liệu khi đổi hoặc đặt lại máy.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(12), ui.dp(4), 0) })
 
         val n = Store.all(a).size
-        val m = ShortcutStore.all(a).size
-        body.addView(ui.txt("Hiện có $n giao dịch và $m mục nhập nhanh.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), 0) })
+        body.addView(ui.txt("Hiện có $n giao dịch.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), 0) })
         body.addView(ui.txt("Thu Chi · phiên bản 1.0", 12.5f, Pal.dim).apply { setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0) })
         scroll.addView(body)
         return scroll

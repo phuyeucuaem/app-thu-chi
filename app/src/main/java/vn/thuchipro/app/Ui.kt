@@ -41,8 +41,8 @@ class Ui(private val ctx: Context) {
     fun round(color: Int, r: Int): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
 
-    fun outline(fill: Int, stroke: Int, r: Int): GradientDrawable =
-        GradientDrawable().apply { setColor(fill); cornerRadius = dp(r).toFloat(); setStroke(dp(1), stroke) }
+    fun outline(fill: Int, stroke: Int, r: Int, widthDp: Int = 1): GradientDrawable =
+        GradientDrawable().apply { setColor(fill); cornerRadius = dp(r).toFloat(); setStroke(dp(widthDp), stroke) }
 
     fun dot(color: Int): GradientDrawable =
         GradientDrawable().apply { setShape(GradientDrawable.OVAL); setColor(color) }
@@ -68,29 +68,8 @@ class Ui(private val ctx: Context) {
             typeface = Typeface.DEFAULT_BOLD; background = round(color, 14); setOnClickListener { click() }
         }
 
-    /** Nút nhỏ dạng viên thuốc (Widget, Sửa, Thêm mục...). */
-    fun pill(label: String, color: Int, click: () -> Unit): TextView =
-        TextView(ctx).apply {
-            text = label; textSize = 12f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD; background = round(color, 14)
-            setPadding(dp(12), dp(6), dp(12), dp(6)); setOnClickListener { click() }
-        }
-
-    /** Thanh tiến độ ngang: pct từ 0 đến 100. */
-    fun progress(pct: Int, color: Int): LinearLayout {
-        val p = pct.coerceIn(0, 100)
-        val track = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; background = round(Pal.line, 4) }
-        val fill = View(ctx).apply { background = round(color, 4) }
-        val rest = View(ctx)
-        track.addView(fill, LinearLayout.LayoutParams(0, dp(7), p.toFloat()))
-        track.addView(rest, LinearLayout.LayoutParams(0, dp(7), (100 - p).toFloat()))
-        return track
-    }
-
     /** Dòng tiêu đề nhỏ của từng nhóm. */
     fun section(label: String): TextView = txt(label, 15f, Color.WHITE, true).apply { setPadding(0, dp(18), 0, dp(10)) }
-
-    fun note(s: String): TextView = txt(s, 12f, Pal.muted).apply { setPadding(0, 0, 0, dp(10)) }
 
     /**
      * Thanh chọn kỳ: [‹]  [ 12/2026 (01/12 - 31/12)  lịch ]  [›]. Bấm giữa để chọn ngày nhanh, mũi tên để chuyển kỳ.
