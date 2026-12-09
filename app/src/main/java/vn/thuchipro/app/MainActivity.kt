@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -53,6 +54,7 @@ class MainActivity : Activity() {
         buildFrame()
         showTab(tab)
         ThuChiWidget.refresh(this)
+        TelegramBackup.schedule(this)   // bảo đảm báo thức sao lưu 00:00 luôn còn hiệu lực
         handleQuick()
     }
 
@@ -157,6 +159,11 @@ class MainActivity : Activity() {
         val c = Calendar.getInstance(); c.timeInMillis = initial
         DatePickerDialog(this, DatePickerDialog.OnDateSetListener { _, y, m, d -> onPick(y, m, d) },
             c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show()
+    }
+
+    fun openLink(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        catch (e: Exception) { Toast.makeText(this, "Không mở được liên kết", Toast.LENGTH_LONG).show() }
     }
 
     fun confirmDelete(e: Entry) {

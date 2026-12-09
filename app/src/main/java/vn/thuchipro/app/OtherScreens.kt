@@ -16,17 +16,25 @@ class UtilityScreen(private val ui: Ui) {
     }
 }
 
-/** Tab "Khác": sao lưu và khôi phục dữ liệu. */
+/** Tab "Khác": sao lưu, khôi phục, sao lưu qua Telegram và thông tin tác giả. */
 class MoreScreen(private val a: MainActivity, private val ui: Ui) {
+    private val telegram = TelegramDialogs(a, ui)
+
     fun build(): View {
         val scroll = ScrollView(a)
         val body = ui.col().apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(24)) }
 
         body.addView(ui.txt("DỮ LIỆU", 13f, Pal.muted, true).apply { setPadding(0, 0, 0, ui.dp(8)) })
         val group = ui.col().apply { background = ui.round(Pal.panel, 14) }
-        group.addView(item("Sao lưu dữ liệu", "Xuất toàn bộ giao dịch ra một tệp") { a.backupExport() })
+        group.addView(item("Sao lưu dữ liệu", "Xuất toàn bộ giao dịch ra một tệp", Pal.muted, null) { a.backupExport() })
         group.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))
-        group.addView(item("Khôi phục dữ liệu", "Nạp lại từ tệp sao lưu (thay thế dữ liệu hiện tại)") { a.backupImport() })
+        group.addView(item("Khôi phục dữ liệu", "Nạp lại từ tệp sao lưu (thay thế dữ liệu hiện tại)", Pal.muted, null) { a.backupImport() })
+        group.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))
+        // Dấu "!" cam: bấm vào để xem hướng dẫn lấy key bot; bấm vào dòng để nhập key bot, ID và bật tự động gửi
+        val last = TelegramBackup.lastTime(a) > 0 && !TelegramBackup.lastOk(a) && TelegramBackup.enabled(a)
+        val bang = ui.badge("!", Pal.orange, 28) { telegram.showGuide() }
+        group.addView(item("Sao lưu qua Telegram", "Tự gửi tệp sao lưu vào Telegram của bạn lúc 00:00 mỗi ngày\n" + TelegramBackup.statusLine(a),
+            if (last) Pal.orange else Pal.muted, bang) { telegram.showSettings { a.reload() } })
         body.addView(group)
 
         body.addView(ui.txt("Dữ liệu được lưu trên điện thoại. Hãy sao lưu định kỳ để tránh mất dữ liệu khi đổi hoặc đặt lại máy.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(12), ui.dp(4), 0) })
@@ -34,16 +42,21 @@ class MoreScreen(private val a: MainActivity, private val ui: Ui) {
         val n = Store.all(a).size
         body.addView(ui.txt("Hiện có $n giao dịch.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), 0) })
         body.addView(ui.txt("Thu Chi · phiên bản 1.0", 12.5f, Pal.dim).apply { setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0) })
+        body.addView(ui.txt("Tác giả: Trần Phú", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0) })
+        body.addView(ui.txt("Telegram: @DINOMMO", 12.5f, Pal.blue, true).apply {
+            setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(8)); setOnClickListener { a.openLink("https://t.me/DINOMMO") }
+        })
         scroll.addView(body)
         return scroll
     }
 
-    private fun item(title: String, sub: String, click: () -> Unit): View {
+    private fun item(title: String, sub: String, subColor: Int, extra: View?, click: () -> Unit): View {
         val row = ui.row().apply { setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15)); setOnClickListener { click() } }
         val left = ui.col()
         left.addView(ui.txt(title, 16f, Color.WHITE, true))
-        left.addView(ui.txt(sub, 12.5f, Pal.muted).apply { setPadding(0, ui.dp(3), 0, 0) })
+        left.addView(ui.txt(sub, 12.5f, subColor).apply { setPadding(0, ui.dp(3), 0, 0) })
         row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
+        if (extra != null) row.addView(extra, ui.lpM(ui.dp(28), ui.dp(28), 0f, 10, 0, 0, 0))
         row.addView(ui.txt("›", 24f, Pal.muted).apply { setPadding(ui.dp(10), 0, 0, 0) })
         return row
     }

@@ -68,6 +68,14 @@ class Ui(private val ctx: Context) {
             typeface = Typeface.DEFAULT_BOLD; background = round(color, 14); setOnClickListener { click() }
         }
 
+    /** Huy hiệu tròn có viền (ví dụ dấu "!") bấm được. */
+    fun badge(label: String, color: Int, sizeDp: Int, click: () -> Unit): TextView =
+        TextView(ctx).apply {
+            text = label; textSize = 15f; gravity = Gravity.CENTER; setTextColor(color); typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply { setShape(GradientDrawable.OVAL); setColor(Color.TRANSPARENT); setStroke(dp(2), color) }
+            setOnClickListener { click() }
+        }
+
     /** Dòng tiêu đề nhỏ của từng nhóm. */
     fun section(label: String): TextView = txt(label, 15f, Color.WHITE, true).apply { setPadding(0, dp(18), 0, dp(10)) }
 

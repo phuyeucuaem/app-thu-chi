@@ -57,6 +57,13 @@ object Dates {
         return "${weekday(ts)}, ${two(c.get(Calendar.DAY_OF_MONTH))}/${two(c.get(Calendar.MONTH) + 1)}/${c.get(Calendar.YEAR)}"
     }
 
+    /** "00:00 10/12/2026" */
+    fun stamp(ts: Long): String {
+        val c = Calendar.getInstance()
+        c.timeInMillis = ts
+        return "${timeLabel(ts)} ${two(c.get(Calendar.DAY_OF_MONTH))}/${two(c.get(Calendar.MONTH) + 1)}/${c.get(Calendar.YEAR)}"
+    }
+
     fun timeLabel(ts: Long): String {
         val c = Calendar.getInstance()
         c.timeInMillis = ts
