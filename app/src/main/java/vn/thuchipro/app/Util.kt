@@ -15,6 +15,13 @@ object Dates {
         return c.timeInMillis
     }
 
+    /** Khóa ngày dạng số 20261209 để so sánh hai thời điểm có cùng ngày hay không. */
+    fun dayKey(ts: Long): Int {
+        val c = Calendar.getInstance()
+        c.timeInMillis = ts
+        return c.get(Calendar.YEAR) * 10000 + (c.get(Calendar.MONTH) + 1) * 100 + c.get(Calendar.DAY_OF_MONTH)
+    }
+
     /** 0h00 ngày 1 của tháng; month = 12 tự nhảy sang tháng 1 năm sau. */
     fun monthStart(year: Int, month: Int): Long {
         val c = Calendar.getInstance()

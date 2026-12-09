@@ -8,6 +8,7 @@ import android.net.Uri
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -55,6 +56,8 @@ class MainActivity : Activity() {
         showTab(tab)
         ThuChiWidget.refresh(this)
         TelegramBackup.schedule(this)   // bảo đảm báo thức sao lưu 00:00 luôn còn hiệu lực
+        Reminder.schedule(this)         // bảo đảm báo thức nhắc ghi chi tiêu luôn còn hiệu lực
+        Reminder.ensurePermission(this) // Android 13+: hỏi quyền hiện thông báo (chỉ hỏi một lần tự động)
         handleQuick()
     }
 
@@ -159,6 +162,23 @@ class MainActivity : Activity() {
         val c = Calendar.getInstance(); c.timeInMillis = initial
         DatePickerDialog(this, DatePickerDialog.OnDateSetListener { _, y, m, d -> onPick(y, m, d) },
             c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show()
+    }
+
+    /** Mở màn hình cài đặt thông báo của app (bật lại thông báo nếu lỡ tắt). */
+    fun openNotificationSettings() {
+        try {
+            val i = if (Build.VERSION.SDK_INT >= 26)
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            else
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            startActivity(i)
+        } catch (e: Exception) { Toast.makeText(this, "Không mở được cài đặt thông báo", Toast.LENGTH_LONG).show() }
+    }
+
+    /** Sau khi người dùng chọn Cho phép / Từ chối thông báo: vẽ lại để dòng trạng thái đúng. */
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 81) reload()
     }
 
     fun openLink(url: String) {

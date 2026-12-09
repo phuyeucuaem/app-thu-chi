@@ -24,6 +24,7 @@ object Store {
     }
     fun add(c: Context, type: String, amount: Long, category: String, note: String) {
         val list = all(c); list.add(0, Entry(UUID.randomUUID().toString(),type,amount,category,note,System.currentTimeMillis())); save(c,list)
+        if (type == "CHI") Reminder.clearNotification(c)   // đã ghi chi hôm nay: gỡ thông báo nhắc đang treo
     }
     fun delete(c: Context, id: String) { val l = all(c); l.removeAll { it.id == id }; save(c, l) }
     fun money(v: Long): String = NumberFormat.getNumberInstance(Locale("vi","VN")).format(v) + " đ"

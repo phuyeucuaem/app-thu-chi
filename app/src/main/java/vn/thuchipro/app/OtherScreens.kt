@@ -16,9 +16,10 @@ class UtilityScreen(private val ui: Ui) {
     }
 }
 
-/** Tab "Khác": sao lưu, khôi phục, sao lưu qua Telegram và thông tin tác giả. */
+/** Tab "Khác": sao lưu, khôi phục, sao lưu qua Telegram, nhắc nhở và thông tin tác giả. */
 class MoreScreen(private val a: MainActivity, private val ui: Ui) {
     private val telegram = TelegramDialogs(a, ui)
+    private val reminder = ReminderDialogs(a, ui)
 
     fun build(): View {
         val scroll = ScrollView(a)
@@ -38,6 +39,14 @@ class MoreScreen(private val a: MainActivity, private val ui: Ui) {
         body.addView(group)
 
         body.addView(ui.txt("Dữ liệu được lưu trên điện thoại. Hãy sao lưu định kỳ để tránh mất dữ liệu khi đổi hoặc đặt lại máy.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(12), ui.dp(4), 0) })
+
+        // Nhắc nhở: thông báo đẩy sáng, trưa, chiều, tối khi hôm nay chưa ghi khoản chi nào
+        body.addView(ui.txt("NHẮC NHỞ", 13f, Pal.muted, true).apply { setPadding(0, ui.dp(22), 0, ui.dp(8)) })
+        val remGroup = ui.col().apply { background = ui.round(Pal.panel, 14) }
+        val remWarn = Reminder.enabled(a) && !Reminder.allowed(a)
+        remGroup.addView(item("Nhắc ghi chi tiêu", "Thông báo lúc 08:00, 12:00, 17:00, 21:00 nếu hôm nay chưa ghi khoản chi\n" + Reminder.statusLine(a),
+            if (remWarn) Pal.orange else Pal.muted, null) { reminder.show { a.reload() } })
+        body.addView(remGroup)
 
         val n = Store.all(a).size
         body.addView(ui.txt("Hiện có $n giao dịch.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), 0) })
