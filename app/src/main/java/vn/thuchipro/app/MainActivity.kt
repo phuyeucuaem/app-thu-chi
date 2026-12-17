@@ -50,7 +50,7 @@ class MainActivity : Activity() {
         window.statusBarColor = Pal.bar; window.navigationBarColor = Pal.bg
         ui = Ui(this)
         entryScreen = EntryScreen(this, ui); calendarScreen = CalendarScreen(this, ui); reportScreen = ReportScreen(this, ui)
-        utilityScreen = UtilityScreen(ui); moreScreen = MoreScreen(this, ui)
+        utilityScreen = UtilityScreen(this, ui); moreScreen = MoreScreen(this, ui)
         tab = savedInstanceState?.getInt("tab", 0) ?: 0
         buildFrame()
         showTab(tab)
@@ -66,7 +66,10 @@ class MainActivity : Activity() {
 
     // Nút Quay lại: đang ở tab khác thì về tab Nhập vào trước, bấm lần nữa mới thoát app
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
-    override fun onBackPressed() { if (tab != 0) showTab(0) else super.onBackPressed() }
+    override fun onBackPressed() {
+        if (tab == 3 && utilityScreen.back()) reload()        // đang ở trang con của Tiện ích: về danh sách tiện ích
+        else if (tab != 0) showTab(0) else super.onBackPressed()
+    }
 
     /** Mở từ nút THU / CHI của widget: hộp nhập tiền hiện ngay. */
     private fun handleQuick() {
@@ -124,7 +127,7 @@ class MainActivity : Activity() {
             0 -> entryScreen.build()
             1 -> calendarScreen.build()
             2 -> reportScreen.build()
-            3 -> utilityScreen.build(this)
+            3 -> utilityScreen.build()
             else -> moreScreen.build()
         }
         content.addView(v, FrameLayout.LayoutParams(-1, -1))
@@ -146,7 +149,7 @@ class MainActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 if (sel) background = ui.round(Pal.select, 30)     // viên sáng bo tròn sau mục đang chọn
-                setOnClickListener { if (i != tab) showTab(i) }
+                setOnClickListener { if (i != tab) showTab(i) else if (i == 3 && utilityScreen.back()) reload() }
             }
             item.addView(ImageView(this).apply { setImageResource(ICONS[i]); setColorFilter(color) }, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))
             // Chữ rộng vừa đủ và căn giữa ngay dưới biểu tượng (trước đây chữ bị căn trái nên lệch so với biểu tượng)
@@ -221,7 +224,7 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- ô số tiền có dấu chấm ngăn cách hàng nghìn
 
     // Ô số tiền: tự chèn dấu chấm ngăn cách hàng nghìn khi gõ (1000000 -> 1.000.000), bàn phím vẫn là bàn phím SỐ.
-    private fun attachMoneyFormatter(et: EditText) {
+    fun attachMoneyFormatter(et: EditText) {
         // Bộ lọc số mặc định của TYPE_CLASS_NUMBER sẽ xóa mất dấu chấm do app chèn, nên cho phép thêm ký tự "."
         et.keyListener = DigitsKeyListener.getInstance("0123456789.")
         et.setRawInputType(InputType.TYPE_CLASS_NUMBER)   // đặt lại sau khi đổi bộ lọc để bàn phím vẫn hiện bàn phím số

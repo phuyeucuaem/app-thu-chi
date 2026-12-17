@@ -6,13 +6,33 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-/** Tab "Tiện ích": để trống, sẽ bổ sung sau. */
-class UtilityScreen(private val ui: Ui) {
-    fun build(a: MainActivity): View {
-        val box = ui.col().apply { gravity = Gravity.CENTER; setPadding(ui.dp(32), 0, ui.dp(32), ui.dp(60)) }
-        box.addView(ui.txt("Chưa có tiện ích nào", 16f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
-        box.addView(ui.txt("Mục này đang để trống, các tiện ích sẽ được thêm vào sau.", 13.5f, Pal.muted).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(8), 0, 0) })
-        return box
+/** Tab "Tiện ích": danh sách tiện ích. Hiện có Tính lương; các tiện ích khác sẽ thêm sau. */
+class UtilityScreen(private val a: MainActivity, private val ui: Ui) {
+    private var page = 0                       // 0 = danh sách tiện ích, 1 = Tính lương
+    private val salary = SalaryScreen(a, ui)
+
+    /** Nút Quay lại / bấm lại tab Tiện ích: từ trang con về danh sách. Trả về true nếu đã xử lý. */
+    fun back(): Boolean { if (page == 0) return false; page = 0; return true }
+
+    fun build(): View = if (page == 1) salary.build { page = 0; a.reload() } else menu()
+
+    private fun menu(): View {
+        val scroll = ScrollView(a)
+        val body = ui.col().apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(24)) }
+        body.addView(ui.txt("TIỆN ÍCH", 13f, Pal.muted, true).apply { setPadding(0, 0, 0, ui.dp(8)) })
+        val group = ui.col().apply { background = ui.round(Pal.panel, 14) }
+        val row = ui.row().apply { setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15)); setOnClickListener { page = 1; a.reload() } }
+        val left = ui.col()
+        left.addView(ui.txt("Tính lương", 16f, Color.WHITE, true))
+        val n = Payroll.workers(a).size
+        left.addView(ui.txt(if (n == 0) "Chấm công và tính lương cho từng người" else "Chấm công và tính lương cho từng người · $n người", 12.5f, Pal.muted).apply { setPadding(0, ui.dp(3), 0, 0) })
+        row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(ui.txt("›", 24f, Pal.muted).apply { setPadding(ui.dp(10), 0, 0, 0) })
+        group.addView(row)
+        body.addView(group)
+        body.addView(ui.txt("Các tiện ích khác sẽ được thêm vào sau.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(12), ui.dp(4), 0) })
+        scroll.addView(body)
+        return scroll
     }
 }
 
@@ -27,7 +47,7 @@ class MoreScreen(private val a: MainActivity, private val ui: Ui) {
 
         body.addView(ui.txt("DỮ LIỆU", 13f, Pal.muted, true).apply { setPadding(0, 0, 0, ui.dp(8)) })
         val group = ui.col().apply { background = ui.round(Pal.panel, 14) }
-        group.addView(item("Sao lưu dữ liệu", "Xuất toàn bộ giao dịch ra một tệp", Pal.muted, null) { a.backupExport() })
+        group.addView(item("Sao lưu dữ liệu", "Xuất toàn bộ giao dịch (và dữ liệu tính lương) ra một tệp", Pal.muted, null) { a.backupExport() })
         group.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))
         group.addView(item("Khôi phục dữ liệu", "Nạp lại từ tệp sao lưu (thay thế dữ liệu hiện tại)", Pal.muted, null) { a.backupImport() })
         group.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))

@@ -45,15 +45,25 @@ object Store {
 
     /**
      * Khôi phục từ tệp sao lưu. Hiểu cả hai định dạng:
-     *  - mảng JSON các giao dịch (định dạng hiện tại và của các bản cũ);
-     *  - {"entries": [...], ...} (tệp sao lưu của bản có "mục nhập nhanh"; phần mục nhập nhanh được bỏ qua).
+     *  - mảng JSON các giao dịch (định dạng của các bản cũ, và bản hiện tại khi chưa có dữ liệu tính lương);
+     *  - {"entries": [...], "workers": [...], "sheets": [...]}: giao dịch kèm danh sách người và bảng lương.
+     *    Tệp không có "workers" thì giữ nguyên dữ liệu tính lương hiện có; phần mục nhập nhanh của bản cũ được bỏ qua.
      * Đọc và kiểm tra xong toàn bộ rồi mới ghi, nên tệp hỏng sẽ không làm mất dữ liệu đang có.
      */
     fun replace(c: Context, json: String) {
         val t = json.trim()
-        val entries = if (t.startsWith("[")) parseEntries(JSONArray(t)) else parseEntries(JSONObject(t).getJSONArray("entries"))
+        if (t.startsWith("[")) { save(c, parseEntries(JSONArray(t))); return }
+        val o = JSONObject(t)
+        val entries = parseEntries(o.getJSONArray("entries"))
+        val pay = if (o.has("workers")) Payroll.parseBackup(o.getJSONArray("workers"), if (o.has("sheets")) o.getJSONArray("sheets") else null) else null
         save(c, entries)
+        if (pay != null) Payroll.replace(c, pay.first, pay.second)
     }
 
-    fun export(c: Context): String = entriesJson(all(c)).toString(2)
+    /** Tệp sao lưu: mảng giao dịch như cũ; nếu có dữ liệu tính lương thì thêm vào dạng {"entries", "workers", "sheets"}. */
+    fun export(c: Context): String {
+        if (!Payroll.hasData(c)) return entriesJson(all(c)).toString(2)
+        return JSONObject().put("app", "ThuChi").put("version", 2).put("entries", entriesJson(all(c)))
+            .put("workers", Payroll.workersBackup(c)).put("sheets", Payroll.sheetsBackup(c)).toString(2)
+    }
 }
