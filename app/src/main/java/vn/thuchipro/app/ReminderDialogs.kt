@@ -18,9 +18,9 @@ class ReminderDialogs(private val a: MainActivity, private val ui: Ui) {
         val on = Switch(a).apply { text = "Nhắc tôi ghi chi tiêu"; setTextColor(Color.WHITE); isChecked = Reminder.enabled(a) }
         val times = ui.txt("Sáng 08:00  ·  Trưa 12:00  ·  Chiều 17:00  ·  Tối 21:00", 14f, Color.WHITE, true).apply { setPadding(0, ui.dp(14), 0, ui.dp(6)) }
         val rule = ui.txt(
-            "• Chỉ nhắc khi hôm nay bạn chưa ghi khoản CHI nào. Ghi xong là Két sắt im lặng đến hết ngày.\n" +
+            "• Chỉ nhắc khi hôm nay bạn chưa ghi khoản CHI nào. Ghi xong là Đồng tiền im lặng đến hết ngày.\n" +
             "• Hôm nào thật sự không tiêu gì: bấm \"Hôm nay không chi\" ngay trên thông báo, hôm đó sẽ không nhắc nữa.\n" +
-            "• Mỗi lần một câu khác nhau. Ghi chi tiêu nhiều ngày liên tiếp thì Két sẽ nhắc bạn giữ chuỗi.\n" +
+            "• Mỗi lần một câu khác nhau. Ghi chi tiêu nhiều ngày liên tiếp thì Đồng tiền sẽ nhắc bạn giữ chuỗi.\n" +
             "• Bấm vào thông báo để mở thẳng hộp ghi khoản chi.", 12.5f, Pal.muted)
         val status = ui.txt("", 12.5f, Pal.muted).apply { setPadding(0, ui.dp(12), 0, ui.dp(4)) }
         fun say(msg: String, color: Int) { status.text = msg; status.setTextColor(color) }

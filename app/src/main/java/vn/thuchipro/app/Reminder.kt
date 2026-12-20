@@ -172,7 +172,7 @@ object Reminder {
         val skip = Intent(c, ReminderReceiver::class.java).setAction(ACTION_NO_SPEND)
         val skipPi = PendingIntent.getBroadcast(c, 7102, skip, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
-        b.setSmallIcon(R.drawable.ic_stat_safe)
+        b.setSmallIcon(R.drawable.ic_stat_coin)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))

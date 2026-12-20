@@ -121,7 +121,7 @@ class MainActivity : Activity() {
 
     private fun showTab(i: Int, scrollY: Int = 0) {
         tab = i
-        titleView.text = LABELS[i]
+        titleView.text = if (i == 3) utilityScreen.title() else LABELS[i]
         content.removeAllViews()
         val v: View = when (i) {
             0 -> entryScreen.build()

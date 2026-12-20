@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Số lần chạy của GitHub Actions: mỗi bản build mới có versionCode lớn hơn bản trước nên cài đè được lên bản cũ.
+// Build trên máy cá nhân (không có biến này) dùng 1.
+val buildNumber: Int = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toIntOrNull() ?: 1
+
 android {
     namespace = "vn.thuchipro.app"
     compileSdk = 35
@@ -10,9 +14,27 @@ android {
         applicationId = "vn.thuchipro.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = buildNumber
+        versionName = "1.0.$buildNumber"
     }
+
+    // Khóa ký CỐ ĐỊNH (tệp thuchi-signing.jks nằm cạnh tệp này).
+    // Trước đây mỗi lần build trên GitHub Actions tự sinh một khóa debug mới, nên Android coi mỗi bản là
+    // "một người ký khác" và không cho cài đè. Giờ mọi bản đều ký bằng cùng một khóa nên cài đè được, giữ nguyên dữ liệu.
+    // ĐỪNG xóa hay thay tệp thuchi-signing.jks, nếu không sẽ lại không cài đè được.
+    signingConfigs {
+        create("thuchi") {
+            storeFile = file("thuchi-signing.jks")
+            storePassword = "thuchi2026"
+            keyAlias = "thuchi"
+            keyPassword = "thuchi2026"
+        }
+    }
+    buildTypes {
+        getByName("debug") { signingConfig = signingConfigs.getByName("thuchi") }
+        getByName("release") { signingConfig = signingConfigs.getByName("thuchi") }
+    }
+
     // Java và Kotlin phải cùng một phiên bản, nếu không Gradle báo "Inconsistent JVM-target compatibility"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

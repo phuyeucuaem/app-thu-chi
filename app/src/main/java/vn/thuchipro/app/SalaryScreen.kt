@@ -12,7 +12,7 @@ import java.util.Calendar
 /**
  * Mục "Tính lương" trong tab Tiện ích.
  *  - Danh sách người (chỉ tên, mức lương và tình hình tháng này).
- *  - Bấm vào một người: lịch tháng để chấm công. Chạm vào ngày: cả ngày (xanh) -> nửa ngày (cam) -> nghỉ.
+ *  - Bấm vào một người: lịch tháng để chấm công. Chạm liên tiếp vào một ngày: chọn ô -> nửa ngày (cam) -> cả ngày (xanh) -> về như cũ.
  *    Số công, lương và thực lĩnh hiện ngay bên dưới, mỗi lần chạm đều được lưu luôn.
  */
 class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
@@ -95,13 +95,14 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
 
     private class Cell(val box: LinearLayout, val num: TextView, val sym: TextView)
 
-    private fun styleCell(c: Cell, col: Int, isToday: Boolean, v: Double) {
+    private fun styleCell(c: Cell, col: Int, isToday: Boolean, v: Double, picked: Boolean) {
         val full = v >= 1.0
         val half = v > 0.0 && v < 1.0
         val dark = Color.rgb(8, 28, 18)
         c.box.background = when {
             full -> ui.round(Pal.green, 9)
             half -> ui.round(Pal.orange, 9)
+            picked -> ui.outline(Pal.select, Color.WHITE, 9, 2)          // đang chọn: nền sáng, viền trắng
             isToday -> ui.outline(Pal.cell, Pal.blue, 9, 2)
             else -> ui.round(Pal.cell, 9)
         }
@@ -116,6 +117,7 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
         val mm = Dates.two(month0 + 1)
         var sheet = Payroll.sheet(a, w.id, key) ?: Sheet(w.id, key, 0.0, 0.0, 0L, 0L, 0L, 0L, 0L)
         val marks = sheet.marks.toMutableMap()
+        val picked = HashSet<Int>()                    // các ô đang ở trạng thái "chọn ô" (chưa có công, không lưu)
         val legacyQty = if (marks.isEmpty() && sheet.qty > 0.0) sheet.qty else 0.0     // công nhập tay từ bản cũ
 
         val first = Calendar.getInstance(); first.timeInMillis = Dates.monthStart(year, month0)
@@ -154,9 +156,9 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
         }
         legendItem(Pal.green, null, "Cả ngày", "✓")
         legendItem(Pal.orange, null, "Nửa ngày", "½")
-        legendItem(Pal.cell, Pal.line, "Nghỉ", "")
+        legendItem(Pal.select, Color.WHITE, "Đang chọn", "")
         body.addView(legend, ui.lpM(-1, -2, 0f, 0, 12, 0, 0))
-        body.addView(ui.txt("Chạm vào ngày: 1 lần = cả ngày, 2 lần = nửa ngày, 3 lần = nghỉ.", 12.5f, Pal.muted).apply { setPadding(ui.dp(6), ui.dp(6), 0, 0) })
+        body.addView(ui.txt("Chạm vào ngày: 1 lần = chọn ô, 2 lần = nửa ngày, 3 lần = cả ngày, 4 lần = về như cũ.", 12.5f, Pal.muted).apply { setPadding(ui.dp(6), ui.dp(6), 0, 0) })
 
         // --- lưới lịch
         val wk = ui.row()
@@ -172,14 +174,19 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
 
         fun save() { sheet = sheet.withMarks(marks); Payroll.upsertSheet(a, sheet) }
         fun refreshAll() {
-            cells.forEach { (d, c) -> styleCell(c, (offset + d - 1) % 7, d == todayDay, marks[d] ?: 0.0) }
+            cells.forEach { (d, c) -> styleCell(c, (offset + d - 1) % 7, d == todayDay, marks[d] ?: 0.0, d in picked) }
             save(); renderLower()
         }
+        /** Chạm liên tiếp trên một ô: chọn ô -> nửa ngày -> cả ngày -> về như cũ (không đánh dấu). */
         fun tap(d: Int) {
-            val cur = marks[d] ?: 0.0
-            val next = if (cur == 0.0) 1.0 else if (cur >= 1.0) 0.5 else 0.0
-            if (next == 0.0) marks.remove(d) else marks[d] = next
-            cells[d]?.let { styleCell(it, (offset + d - 1) % 7, d == todayDay, next) }
+            val cur = marks[d]
+            when {
+                cur == null && d !in picked -> picked.add(d)
+                cur == null -> { picked.remove(d); marks[d] = 0.5 }
+                cur < 1.0 -> marks[d] = 1.0
+                else -> marks.remove(d)
+            }
+            cells[d]?.let { styleCell(it, (offset + d - 1) % 7, d == todayDay, marks[d] ?: 0.0, d in picked) }
             save(); renderLower()
         }
 
@@ -199,7 +206,7 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
                     box.addView(num, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
                     box.addView(sym, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
                     val cell = Cell(box, num, sym)
-                    styleCell(cell, c, d == todayDay, marks[d] ?: 0.0)
+                    styleCell(cell, c, d == todayDay, marks[d] ?: 0.0, false)
                     box.setOnClickListener { tap(d) }
                     cells[d] = cell
                     line.addView(box, ui.lpM(0, ui.dp(56), 1f, 2, 2, 2, 2))
@@ -209,16 +216,23 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
             body.addView(line)
         }
 
-        // --- điền nhanh
-        fun confirmReplace(title: String, action: () -> Unit) {
-            if (marks.isEmpty()) { action(); return }
-            AlertDialog.Builder(a).setTitle(title).setMessage("Các dấu chấm công hiện có của tháng $mm/$year sẽ bị thay thế.")
-                .setNegativeButton("Hủy", null).setPositiveButton("Đồng ý") { _, _ -> action() }.show()
-        }
-        fun fill(skipSaturday: Boolean) {
-            marks.clear()
-            for (d in 1..days) { val col = (offset + d - 1) % 7; if (col == 6 || (skipSaturday && col == 5)) continue; marks[d] = 1.0 }
+        // --- điền cả tháng (luôn hỏi xác nhận) và xóa hết
+        fun fillMonth() {
+            marks.clear(); picked.clear()
+            for (d in 1..days) marks[d] = 1.0
             refreshAll()
+        }
+        fun askFillMonth() {
+            val extra = if (marks.isNotEmpty()) "\n\nCác dấu chấm công hiện có của tháng này sẽ bị thay thế." else ""
+            AlertDialog.Builder(a).setTitle("Điền cả tháng $mm/$year?")
+                .setMessage("Đánh dấu cả $days ngày là đi làm cả ngày ($days công).$extra")
+                .setNegativeButton("Hủy", null).setPositiveButton("Điền cả tháng") { _, _ -> fillMonth() }.show()
+        }
+        fun askClear() {
+            if (marks.isEmpty() && picked.isEmpty()) return
+            AlertDialog.Builder(a).setTitle("Xóa hết dấu chấm công?")
+                .setMessage("Toàn bộ dấu chấm công của tháng $mm/$year sẽ bị xóa.")
+                .setNegativeButton("Hủy", null).setPositiveButton("Xóa hết") { _, _ -> marks.clear(); picked.clear(); refreshAll() }.show()
         }
         fun quick(label: String, color: Int, click: () -> Unit): TextView =
             ui.txt(label, 13.5f, color, true).apply {
@@ -226,9 +240,8 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
                 setPadding(ui.dp(4), ui.dp(11), ui.dp(4), ui.dp(11)); setOnClickListener { click() }
             }
         val quickRow = ui.row()
-        quickRow.addView(quick("Điền T2–T7", Pal.blue) { confirmReplace("Điền T2–T7?") { fill(false) } }, ui.lpM(0, -2, 1f, 0, 0, 4, 0))
-        quickRow.addView(quick("Điền T2–T6", Pal.blue) { confirmReplace("Điền T2–T6?") { fill(true) } }, ui.lpM(0, -2, 1f, 4, 0, 4, 0))
-        quickRow.addView(quick("Xóa hết", Pal.red) { if (marks.isNotEmpty()) confirmReplace("Xóa hết dấu chấm công?") { marks.clear(); refreshAll() } }, ui.lpM(0, -2, 1f, 4, 0, 0, 0))
+        quickRow.addView(quick("Điền 1 tháng", Pal.blue) { askFillMonth() }, ui.lpM(0, -2, 1f, 0, 0, 4, 0))
+        quickRow.addView(quick("Xóa hết", Pal.red) { askClear() }, ui.lpM(0, -2, 1f, 4, 0, 0, 0))
         body.addView(quickRow, ui.lpM(-1, -2, 0f, 0, 12, 0, 0))
 
         // --- tổng kết: số công, lương, thực lĩnh, nút ghi chi

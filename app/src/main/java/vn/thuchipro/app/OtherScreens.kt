@@ -19,6 +19,9 @@ class UtilityScreen(private val a: MainActivity, private val ui: Ui) {
         return true
     }
 
+    /** Tiêu đề thanh trên cùng: "Tính lương" khi đang ở mục Tính lương, còn lại là "Tiện ích". */
+    fun title(): String = if (page == 1) "Tính lương" else "Tiện ích"
+
     fun build(): View = if (page == 1) salary.build() else menu()
 
     private fun menu(): View {
@@ -43,6 +46,10 @@ class UtilityScreen(private val a: MainActivity, private val ui: Ui) {
 
 /** Tab "Khác": sao lưu, khôi phục, sao lưu qua Telegram, nhắc nhở và thông tin tác giả. */
 class MoreScreen(private val a: MainActivity, private val ui: Ui) {
+    /** Số phiên bản của bản đang cài (tăng dần theo mỗi lần build trên GitHub), để biết đã cập nhật đúng bản mới chưa. */
+    @Suppress("DEPRECATION")
+    private fun versionName(): String = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "1.0" } catch (e: Exception) { "1.0" }
+
     private val telegram = TelegramDialogs(a, ui)
     private val reminder = ReminderDialogs(a, ui)
 
@@ -75,7 +82,7 @@ class MoreScreen(private val a: MainActivity, private val ui: Ui) {
 
         val n = Store.all(a).size
         body.addView(ui.txt("Hiện có $n giao dịch.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), 0) })
-        body.addView(ui.txt("Thu Chi · phiên bản 1.0", 12.5f, Pal.dim).apply { setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0) })
+        body.addView(ui.txt("Thu Chi · phiên bản " + versionName(), 12.5f, Pal.dim).apply { setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0) })
         body.addView(ui.txt("Tác giả: Trần Phú", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0) })
         body.addView(ui.txt("Telegram: @DINOMMO", 12.5f, Pal.blue, true).apply {
             setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(8)); setOnClickListener { a.openLink("https://t.me/DINOMMO") }
