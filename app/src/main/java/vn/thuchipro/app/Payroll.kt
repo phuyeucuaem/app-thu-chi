@@ -11,14 +11,22 @@ data class Worker(val id: String, val name: String, val mode: Int, val rate: Lon
 
 /**
  * Bảng công và các khoản cộng trừ của một người trong một tháng (month = năm*100 + tháng, ví dụ 202612).
- * qty: số ngày công (mode 0), số giờ làm (mode 1) hoặc ngày công thực tế (mode 2).
+ * marks: các ngày đã chấm công trên lịch, ngày -> 1,0 (cả ngày) hoặc 0,5 (nửa ngày). qty = tổng số công = tổng các dấu.
+ * (Bảng của bản cũ nhập tay số công thì marks rỗng và qty giữ nguyên cho tới khi chấm lại trên lịch.)
  * paidTime > 0 nghĩa là đã ghi khoản chi lương vào sổ (paidAmount là số tiền đã ghi).
  */
 data class Sheet(
     val workerId: String, val month: Int, val qty: Double, val otHours: Double,
-    val bonus: Long, val deduct: Long, val advance: Long, val paidAmount: Long, val paidTime: Long
+    val bonus: Long, val deduct: Long, val advance: Long, val paidAmount: Long, val paidTime: Long,
+    val marks: Map<Int, Double> = emptyMap()
 ) {
     val paid: Boolean get() = paidTime > 0L
+
+    /** Đã có dữ liệu gì chưa (công, tăng ca, thưởng, trừ, ứng hoặc đã trả). */
+    val hasData: Boolean get() = qty > 0.0 || otHours > 0.0 || bonus > 0L || deduct > 0L || advance > 0L || paid
+
+    /** Thay các dấu chấm công; số công tự cập nhật theo. */
+    fun withMarks(m: Map<Int, Double>): Sheet = copy(marks = m.toMap(), qty = Payroll.qtyOf(m))
 }
 
 /** Kết quả tính lương của một người trong một tháng. */
@@ -57,25 +65,49 @@ object Payroll {
 
     fun monthKey(year: Int, month0: Int): Int = year * 100 + month0 + 1
 
+    // ---------------------------------------------------------------- chấm công trên lịch
+
+    const val HOURS_PER_DAY = 8.0            // lương theo giờ: mỗi ngày công tính 8 giờ
+
+    fun qtyOf(marks: Map<Int, Double>): Double = marks.values.sum()
+
+    /** "1:1,2:0.5,5:1" -> {1=1.0, 2=0.5, 5=1.0}; bỏ qua mục sai (ngày ngoài 1..31, giá trị khác 1 và 0,5). */
+    fun decodeMarks(s: String): Map<Int, Double> {
+        val out = LinkedHashMap<Int, Double>()
+        for (part in s.split(',')) {
+            val kv = part.split(':')
+            if (kv.size != 2) continue
+            val d = kv[0].trim().toIntOrNull() ?: continue
+            val v = kv[1].trim().toDoubleOrNull() ?: continue
+            if (d in 1..31 && (v == 1.0 || v == 0.5)) out[d] = v
+        }
+        return out
+    }
+
+    fun encodeMarks(m: Map<Int, Double>): String =
+        m.toSortedMap().entries.joinToString(",") { it.key.toString() + ":" + (if (it.value >= 1.0) "1" else "0.5") }
+
     // ---------------------------------------------------------------- tính toán (hàm thuần)
 
     private fun std(w: Worker): Double = if (w.stdDays > 0.0) w.stdDays else 26.0
 
-    /** Đơn giá một giờ làm thường, dùng để tính tăng ca. */
+    /** Đơn giá một giờ làm thường, dùng để tính tăng ca. (Lương theo ngày và theo tháng: một ngày công = 8 giờ.) */
     fun hourly(w: Worker): Double = when (w.mode) {
         HOUR -> w.rate.toDouble()
-        MONTH -> w.rate / std(w) / 8.0
-        else -> w.rate / 8.0
+        MONTH -> w.rate / std(w) / HOURS_PER_DAY
+        else -> w.rate / HOURS_PER_DAY
     }
 
     fun calc(w: Worker, s: Sheet): Pay {
-        val base = if (w.mode == MONTH) w.rate * s.qty / std(w) else w.rate * s.qty
+        // qty luôn là số ngày công (cả ngày = 1, nửa ngày = 0,5)
+        val base = when (w.mode) {
+            MONTH -> w.rate * s.qty / std(w)
+            HOUR -> w.rate * s.qty * HOURS_PER_DAY
+            else -> w.rate * s.qty
+        }
         val ot = hourly(w) * s.otHours * w.otMult
         return Pay(base.roundToLong(), ot.roundToLong(), s.bonus, s.deduct, s.advance)
     }
-
-    /** Giá trị công điền sẵn khi mở bảng lương mới: lương tháng cố định mặc định đủ công. */
-    fun defaultQty(w: Worker): Double = if (w.mode == MONTH) std(w) else 0.0
 
     /** Số tiền thực trả: không âm (nếu đã ứng vượt thì trả 0). */
     fun payable(net: Long): Long = if (net > 0L) net else 0L
@@ -93,6 +125,7 @@ object Payroll {
     private fun sheetJson(s: Sheet): JSONObject =
         JSONObject().put("worker", s.workerId).put("month", s.month).put("qty", s.qty).put("otHours", s.otHours)
             .put("bonus", s.bonus).put("deduct", s.deduct).put("advance", s.advance).put("paidAmount", s.paidAmount).put("paidTime", s.paidTime)
+            .put("marks", encodeMarks(s.marks))
 
     private fun workersJson(list: List<Worker>): JSONArray { val a = JSONArray(); list.forEach { a.put(workerJson(it)) }; return a }
     private fun sheetsJson(list: List<Sheet>): JSONArray { val a = JSONArray(); list.forEach { a.put(sheetJson(it)) }; return a }
@@ -112,7 +145,8 @@ object Payroll {
         for (i in 0 until a.length()) {
             val o = a.getJSONObject(i)
             out.add(Sheet(o.getString("worker"), o.optInt("month", 0), o.optDouble("qty", 0.0), o.optDouble("otHours", 0.0),
-                o.optLong("bonus"), o.optLong("deduct"), o.optLong("advance"), o.optLong("paidAmount"), o.optLong("paidTime")))
+                o.optLong("bonus"), o.optLong("deduct"), o.optLong("advance"), o.optLong("paidAmount"), o.optLong("paidTime"),
+                decodeMarks(o.optString("marks"))))
         }
         return out
     }

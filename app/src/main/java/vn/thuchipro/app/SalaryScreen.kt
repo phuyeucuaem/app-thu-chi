@@ -1,5 +1,6 @@
 package vn.thuchipro.app
 
+import android.app.AlertDialog
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -8,11 +9,26 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Calendar
 
-/** Mục "Tính lương" trong tab Tiện ích: chọn tháng, xem lương từng người, bấm vào một người để nhập công và tính. */
+/**
+ * Mục "Tính lương" trong tab Tiện ích.
+ *  - Danh sách người (chỉ tên, mức lương và tình hình tháng này).
+ *  - Bấm vào một người: lịch tháng để chấm công. Chạm vào ngày: cả ngày (xanh) -> nửa ngày (cam) -> nghỉ.
+ *    Số công, lương và thực lĩnh hiện ngay bên dưới, mỗi lần chạm đều được lưu luôn.
+ */
 class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
     private val dialogs = SalaryDialogs(a, ui)
     private var year = Calendar.getInstance().get(Calendar.YEAR)
     private var month0 = Calendar.getInstance().get(Calendar.MONTH)
+    private var selectedId: String? = null            // người đang mở lịch; null = đang ở danh sách
+
+    /** Nút Quay lại: từ lịch của một người về danh sách. Trả về true nếu đã xử lý. */
+    fun back(): Boolean { if (selectedId == null) return false; selectedId = null; return true }
+
+    fun build(): View {
+        val w = selectedId?.let { id -> Payroll.workers(a).firstOrNull { it.id == id } }
+        if (w == null) selectedId = null              // người đã bị xóa
+        return if (w != null) detail(w) else list()
+    }
 
     private fun shift(delta: Int) {
         month0 += delta
@@ -23,81 +39,46 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
     private fun chip(label: String, color: Int): TextView =
         ui.txt(label, 11f, color, true).apply { background = ui.outline(Color.TRANSPARENT, color, 10, 1); setPadding(ui.dp(8), ui.dp(2), ui.dp(8), ui.dp(2)) }
 
-    fun build(onBack: () -> Unit): View {
+    // ================================================================ danh sách người
+
+    private fun list(): View {
         val workers = Payroll.workers(a)
         val sheets = Payroll.sheets(a)
         val key = Payroll.monthKey(year, month0)
+        val mm = Dates.two(month0 + 1)
 
         val scroll = ScrollView(a)
-        val body = ui.col().apply { setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(24)) }
-
-        // Đầu trang: nút quay lại mục Tiện ích
-        val head = ui.row().apply { setOnClickListener { onBack() } }
-        head.addView(ui.txt("‹", 30f, Color.WHITE).apply { setPadding(0, 0, ui.dp(10), ui.dp(4)) })
-        head.addView(ui.txt("Tính lương", 20f, Color.WHITE, true))
-        body.addView(head, ui.lp(-2, ui.dp(48)))
-
-        // Chọn tháng
-        val m = Dates.two(month0 + 1)
-        body.addView(ui.periodBar("$m/$year", "(01/$m - ${Dates.two(Dates.daysIn(year, month0))}/$m)", { shift(-1) }, { shift(1) }) {
-            a.pickDate(Dates.monthStart(year, month0)) { y, mo, _ -> year = y; month0 = mo; a.reload() }
-        }, ui.lpM(-1, ui.dp(44), 0f, 0, 6, 0, 0))
-
-        // Dòng tính của từng người trong tháng đang chọn
-        class Item(val w: Worker, val s: Sheet?, val p: Pay?)
-        val items = workers.map { w ->
-            val s = sheets.firstOrNull { it.workerId == w.id && it.month == key }
-            Item(w, s, if (s == null) null else Payroll.calc(w, s))
-        }
-        val total = items.sumOf { if (it.s != null && it.p != null) Payroll.amountOf(it.p, it.s) else 0L }
-        val paid = items.sumOf { if (it.s != null && it.s.paid) it.s.paidAmount else 0L }
-
-        val card = ui.col().apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16)); background = ui.round(Pal.panel, 18) }
-        card.addView(ui.txt("TỔNG LƯƠNG THÁNG $m/$year", 12f, Pal.muted))
-        card.addView(ui.txt(Store.money(total), 28f, Color.WHITE, true).apply { setPadding(0, ui.dp(6), 0, ui.dp(12)) })
-        val sums = ui.row()
-        sums.addView(ui.txt("✓ Đã trả\n${Store.money(paid)}", 14f, Pal.green), ui.lp(0, -2, 1f))
-        sums.addView(ui.txt("Còn phải trả\n${Store.money(total - paid)}", 14f, Pal.orange), ui.lp(0, -2, 1f))
-        card.addView(sums)
-        body.addView(card, ui.lpM(-1, -2, 0f, 0, 14, 0, 0))
-
+        val body = ui.col().apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(24)) }
         body.addView(ui.section(if (workers.isEmpty()) "NHÂN SỰ" else "NHÂN SỰ (${workers.size} người)"))
         if (workers.isEmpty()) {
-            body.addView(ui.txt("Chưa có ai. Bấm \"＋ Thêm người\" để tạo người đầu tiên, chọn cách tính lương rồi nhập công từng tháng.", 14f, Pal.muted).apply { setPadding(0, ui.dp(4), 0, ui.dp(12)) })
+            body.addView(ui.txt("Chưa có ai. Bấm \"＋ Thêm người\" để tạo người đầu tiên, chọn cách tính lương rồi chấm công trên lịch.", 14f, Pal.muted).apply { setPadding(0, ui.dp(4), 0, ui.dp(12)) })
         }
-        items.forEach { it0 -> body.addView(row(it0.w, it0.s, it0.p, key), ui.lpM(-1, -2, 0f, 0, 0, 0, 8)) }
-
+        workers.forEach { w ->
+            val s = sheets.firstOrNull { it.workerId == w.id && it.month == key }
+            body.addView(row(w, s, mm), ui.lpM(-1, -2, 0f, 0, 0, 0, 8))
+        }
         body.addView(ui.action("＋  Thêm người", Pal.blue) { dialogs.showWorker(null) { a.reload() } }, ui.lpM(-1, ui.dp(50), 0f, 0, 8, 0, 0))
-        body.addView(ui.txt("Bấm vào một người để nhập công, tăng ca, thưởng, khấu trừ và tiền đã ứng. Nhập xong có thể ghi thẳng khoản chi lương vào sổ.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(14), ui.dp(4), 0) })
-
+        body.addView(ui.txt("Bấm vào tên một người để mở lịch và chấm công: chạm vào ngày để đánh dấu cả ngày hoặc nửa ngày.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(14), ui.dp(4), 0) })
         scroll.addView(body)
         return scroll
     }
 
-    private fun row(w: Worker, s: Sheet?, p: Pay?, key: Int): View {
+    private fun row(w: Worker, s: Sheet?, mm: String): View {
         val row = ui.row().apply {
             setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14)); background = ui.round(Pal.panel, 14)
-            setOnClickListener { dialogs.showSheet(w, key) { a.reload() } }
+            setOnClickListener { selectedId = w.id; a.reload() }
         }
         val left = ui.col()
         left.addView(ui.txt(w.name, 16f, Color.WHITE, true))
         left.addView(ui.txt(SalaryDialogs.rateText(w), 12.5f, Pal.muted).apply { setPadding(0, ui.dp(3), 0, 0) })
-        val detail = when {
-            s == null -> "Chưa nhập công tháng này"
-            else -> {
-                val q = when (w.mode) {
-                    Payroll.HOUR -> "${fmtNum(s.qty)} giờ"
-                    Payroll.MONTH -> "${fmtNum(s.qty)}/${fmtNum(w.stdDays)} ngày công"
-                    else -> "${fmtNum(s.qty)} ngày công"
-                }
-                if (s.otHours > 0.0) "$q · tăng ca ${fmtNum(s.otHours)} giờ" else q
-            }
-        }
-        left.addView(ui.txt(detail, 12.5f, if (s == null) Pal.dim else Pal.muted).apply { setPadding(0, ui.dp(2), 0, 0) })
+        val entered = s != null && s.hasData
+        val detail = if (!entered) "Tháng $mm: chưa chấm công" else "Tháng $mm: ${fmtNum(s!!.qty)} công" + (if (s.otHours > 0.0) " · tăng ca ${fmtNum(s.otHours)} giờ" else "")
+        left.addView(ui.txt(detail, 12.5f, if (entered) Pal.muted else Pal.dim).apply { setPadding(0, ui.dp(2), 0, 0) })
         row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
 
         val right = ui.col().apply { gravity = Gravity.END }
-        if (s != null && p != null) {
+        if (entered) {
+            val p = Payroll.calc(w, s!!)
             val shown = if (s.paid) s.paidAmount else p.net
             right.addView(ui.txt(Store.money(shown), 16f, if (shown >= 0L) Pal.green else Pal.red, true))
             val chip = if (s.paid) chip("Đã trả", Pal.green) else if (p.net > 0L) chip("Chưa trả", Pal.orange) else chip("Không phải trả", Pal.muted)
@@ -108,5 +89,209 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
         row.addView(right, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(10) })
         row.addView(ui.txt("›", 24f, Pal.muted).apply { setPadding(ui.dp(10), 0, 0, 0) })
         return row
+    }
+
+    // ================================================================ lịch chấm công của một người
+
+    private class Cell(val box: LinearLayout, val num: TextView, val sym: TextView)
+
+    private fun styleCell(c: Cell, col: Int, isToday: Boolean, v: Double) {
+        val full = v >= 1.0
+        val half = v > 0.0 && v < 1.0
+        val dark = Color.rgb(8, 28, 18)
+        c.box.background = when {
+            full -> ui.round(Pal.green, 9)
+            half -> ui.round(Pal.orange, 9)
+            isToday -> ui.outline(Pal.cell, Pal.blue, 9, 2)
+            else -> ui.round(Pal.cell, 9)
+        }
+        val plain = when (col) { 5 -> Pal.blue; 6 -> Pal.orange; else -> Color.WHITE }
+        c.num.setTextColor(if (full || half) dark else plain)
+        c.sym.setTextColor(dark)
+        c.sym.text = if (full) "✓" else if (half) "½" else ""
+    }
+
+    private fun detail(w: Worker): View {
+        val key = Payroll.monthKey(year, month0)
+        val mm = Dates.two(month0 + 1)
+        var sheet = Payroll.sheet(a, w.id, key) ?: Sheet(w.id, key, 0.0, 0.0, 0L, 0L, 0L, 0L, 0L)
+        val marks = sheet.marks.toMutableMap()
+        val legacyQty = if (marks.isEmpty() && sheet.qty > 0.0) sheet.qty else 0.0     // công nhập tay từ bản cũ
+
+        val first = Calendar.getInstance(); first.timeInMillis = Dates.monthStart(year, month0)
+        val offset = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7                         // thứ Hai = 0 ... Chủ nhật = 6
+        val days = Dates.daysIn(year, month0)
+        val now = Calendar.getInstance()
+        val todayDay = if (now.get(Calendar.YEAR) == year && now.get(Calendar.MONTH) == month0) now.get(Calendar.DAY_OF_MONTH) else -1
+
+        val scroll = ScrollView(a)
+        val body = ui.col().apply { setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(28)) }
+
+        // --- đầu trang: quay lại, tên người, sửa
+        val head = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(ui.txt("‹", 32f, Color.WHITE).apply { setPadding(ui.dp(8), 0, ui.dp(14), ui.dp(4)); setOnClickListener { selectedId = null; a.reload() } })
+        val titles = ui.col()
+        titles.addView(ui.txt(w.name, 20f, Color.WHITE, true))
+        titles.addView(ui.txt(SalaryDialogs.rateText(w), 12.5f, Pal.muted))
+        head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(ui.txt("Sửa", 15f, Pal.blue, true).apply { setPadding(ui.dp(14), ui.dp(10), ui.dp(8), ui.dp(10)); setOnClickListener { dialogs.showWorker(w) { a.reload() } } })
+        body.addView(head, ui.lp(-1, ui.dp(58)))
+
+        // --- chọn tháng
+        body.addView(ui.periodBar("$mm/$year", "(01/$mm - ${Dates.two(days)}/$mm)", { shift(-1) }, { shift(1) }) {
+            a.pickDate(Dates.monthStart(year, month0)) { y, mo, _ -> year = y; month0 = mo; a.reload() }
+        }, ui.lpM(-1, ui.dp(44), 0f, 0, 4, 0, 0))
+
+        // --- chú thích màu
+        val legend = ui.row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(6), 0, 0, 0) }
+        fun legendItem(fill: Int, stroke: Int?, text: String, mark: String) {
+            val sw = TextView(a).apply {
+                gravity = Gravity.CENTER; textSize = 12f; setTextColor(Color.rgb(8, 28, 18)); this.text = mark
+                background = if (stroke == null) ui.round(fill, 6) else ui.outline(fill, stroke, 6, 1)
+            }
+            legend.addView(sw, LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)).apply { rightMargin = ui.dp(6) })
+            legend.addView(ui.txt(text, 13f, Color.WHITE), LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(16) })
+        }
+        legendItem(Pal.green, null, "Cả ngày", "✓")
+        legendItem(Pal.orange, null, "Nửa ngày", "½")
+        legendItem(Pal.cell, Pal.line, "Nghỉ", "")
+        body.addView(legend, ui.lpM(-1, -2, 0f, 0, 12, 0, 0))
+        body.addView(ui.txt("Chạm vào ngày: 1 lần = cả ngày, 2 lần = nửa ngày, 3 lần = nghỉ.", 12.5f, Pal.muted).apply { setPadding(ui.dp(6), ui.dp(6), 0, 0) })
+
+        // --- lưới lịch
+        val wk = ui.row()
+        listOf("T.2", "T.3", "T.4", "T.5", "T.6", "T.7", "CN").forEachIndexed { i, n ->
+            val color = when (i) { 5 -> Pal.blue; 6 -> Pal.orange; else -> Color.WHITE }
+            wk.addView(ui.txt(n, 13f, color, true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, ui.dp(6)); setBackgroundColor(Pal.panel) }, ui.lpM(0, -2, 1f, 1, 0, 1, 0))
+        }
+        body.addView(wk, ui.lpM(-1, -2, 0f, 0, 12, 0, 4))
+
+        val cells = HashMap<Int, Cell>()
+        val lower = ui.col()                          // phần tổng kết, vẽ lại mỗi lần chạm
+        lateinit var renderLower: () -> Unit
+
+        fun save() { sheet = sheet.withMarks(marks); Payroll.upsertSheet(a, sheet) }
+        fun refreshAll() {
+            cells.forEach { (d, c) -> styleCell(c, (offset + d - 1) % 7, d == todayDay, marks[d] ?: 0.0) }
+            save(); renderLower()
+        }
+        fun tap(d: Int) {
+            val cur = marks[d] ?: 0.0
+            val next = if (cur == 0.0) 1.0 else if (cur >= 1.0) 0.5 else 0.0
+            if (next == 0.0) marks.remove(d) else marks[d] = next
+            cells[d]?.let { styleCell(it, (offset + d - 1) % 7, d == todayDay, next) }
+            save(); renderLower()
+        }
+
+        val rows = (offset + days + 6) / 7
+        var day = 1
+        for (r in 0 until rows) {
+            val line = ui.row()
+            for (c in 0 until 7) {
+                val idx = r * 7 + c
+                if (idx < offset || day > days) {
+                    line.addView(View(a), ui.lpM(0, ui.dp(56), 1f, 2, 2, 2, 2))
+                } else {
+                    val d = day
+                    val box = ui.col().apply { gravity = Gravity.CENTER }
+                    val num = ui.txt(d.toString(), 16f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
+                    val sym = ui.txt("", 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
+                    box.addView(num, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                    box.addView(sym, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                    val cell = Cell(box, num, sym)
+                    styleCell(cell, c, d == todayDay, marks[d] ?: 0.0)
+                    box.setOnClickListener { tap(d) }
+                    cells[d] = cell
+                    line.addView(box, ui.lpM(0, ui.dp(56), 1f, 2, 2, 2, 2))
+                    day++
+                }
+            }
+            body.addView(line)
+        }
+
+        // --- điền nhanh
+        fun confirmReplace(title: String, action: () -> Unit) {
+            if (marks.isEmpty()) { action(); return }
+            AlertDialog.Builder(a).setTitle(title).setMessage("Các dấu chấm công hiện có của tháng $mm/$year sẽ bị thay thế.")
+                .setNegativeButton("Hủy", null).setPositiveButton("Đồng ý") { _, _ -> action() }.show()
+        }
+        fun fill(skipSaturday: Boolean) {
+            marks.clear()
+            for (d in 1..days) { val col = (offset + d - 1) % 7; if (col == 6 || (skipSaturday && col == 5)) continue; marks[d] = 1.0 }
+            refreshAll()
+        }
+        fun quick(label: String, color: Int, click: () -> Unit): TextView =
+            ui.txt(label, 13.5f, color, true).apply {
+                gravity = Gravity.CENTER; background = ui.outline(Color.TRANSPARENT, color, 10, 1)
+                setPadding(ui.dp(4), ui.dp(11), ui.dp(4), ui.dp(11)); setOnClickListener { click() }
+            }
+        val quickRow = ui.row()
+        quickRow.addView(quick("Điền T2–T7", Pal.blue) { confirmReplace("Điền T2–T7?") { fill(false) } }, ui.lpM(0, -2, 1f, 0, 0, 4, 0))
+        quickRow.addView(quick("Điền T2–T6", Pal.blue) { confirmReplace("Điền T2–T6?") { fill(true) } }, ui.lpM(0, -2, 1f, 4, 0, 4, 0))
+        quickRow.addView(quick("Xóa hết", Pal.red) { if (marks.isNotEmpty()) confirmReplace("Xóa hết dấu chấm công?") { marks.clear(); refreshAll() } }, ui.lpM(0, -2, 1f, 4, 0, 0, 0))
+        body.addView(quickRow, ui.lpM(-1, -2, 0f, 0, 12, 0, 0))
+
+        // --- tổng kết: số công, lương, thực lĩnh, nút ghi chi
+        fun kv(label: String, value: String, valueColor: Int, sub: String? = null, bold: Boolean = false): View {
+            val r = ui.row().apply { setPadding(0, ui.dp(5), 0, ui.dp(5)) }
+            val l = ui.col()
+            l.addView(ui.txt(label, if (bold) 15f else 14f, if (bold) Color.WHITE else Pal.muted, bold))
+            if (sub != null) l.addView(ui.txt(sub, 12f, Pal.dim))
+            r.addView(l, LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(ui.txt(value, if (bold) 20f else 14.5f, valueColor, bold))
+            return r
+        }
+
+        renderLower = {
+            lower.removeAllViews()
+            val p = Payroll.calc(w, sheet)
+            val q = sheet.qty
+            val fullDays = marks.values.count { it >= 1.0 }
+            val halfDays = marks.size - fullDays
+
+            val card = ui.col().apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(14)); background = ui.round(Pal.panel, 18) }
+            val top = ui.row().apply { gravity = Gravity.BOTTOM }
+            top.addView(ui.txt(fmtNum(q), 34f, Color.WHITE, true))
+            top.addView(ui.txt("  công", 16f, Pal.muted).apply { setPadding(0, 0, 0, ui.dp(5)) })
+            card.addView(top)
+            val detail = if (legacyQty > 0.0 && marks.isEmpty()) "Số công nhập tay từ phiên bản cũ. Chạm vào lịch để chấm lại theo từng ngày."
+                         else "Cả ngày: $fullDays   ·   Nửa ngày: $halfDays"
+            card.addView(ui.txt(detail, 13f, if (legacyQty > 0.0 && marks.isEmpty()) Pal.orange else Pal.muted).apply { setPadding(0, ui.dp(2), 0, ui.dp(10)) })
+            card.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 0, 0, 0, 6))
+
+            val formula = when (w.mode) {
+                Payroll.MONTH -> "${Store.money(w.rate)} × ${fmtNum(q)}/${fmtNum(w.stdDays)} công"
+                Payroll.HOUR -> "${fmtNum(q)} công × 8 giờ × ${Store.money(w.rate)}"
+                else -> "${fmtNum(q)} công × ${Store.money(w.rate)}"
+            }
+            card.addView(kv("Lương theo công", Store.money(p.base), Color.WHITE, formula))
+            if (sheet.otHours > 0.0 || p.ot > 0L) card.addView(kv("Tăng ca ${fmtNum(sheet.otHours)} giờ", "+ " + Store.money(p.ot), Pal.green))
+            if (p.bonus > 0L) card.addView(kv("Thưởng / phụ cấp", "+ " + Store.money(p.bonus), Pal.green))
+            if (p.deduct > 0L) card.addView(kv("Khấu trừ", "− " + Store.money(p.deduct), Pal.red))
+            if (p.advance > 0L) card.addView(kv("Đã ứng trước", "− " + Store.money(p.advance), Pal.red))
+            card.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 0, 6, 0, 6))
+            card.addView(kv("THỰC LĨNH", Store.money(p.net), if (p.net >= 0L) Pal.green else Pal.red, null, true))
+            lower.addView(card, ui.lpM(-1, -2, 0f, 0, 0, 0, 0))
+
+            lower.addView(ui.txt("＋  Tăng ca, thưởng, khấu trừ, ứng trước", 14.5f, Pal.blue, true).apply {
+                gravity = Gravity.CENTER; background = ui.outline(Color.TRANSPARENT, Pal.blue, 12, 1)
+                setPadding(ui.dp(8), ui.dp(13), ui.dp(8), ui.dp(13)); setOnClickListener { dialogs.showExtras(w, key) { a.reload() } }
+            }, ui.lpM(-1, -2, 0f, 0, 12, 0, 0))
+
+            if (sheet.paid) {
+                lower.addView(ui.txt("✓ Đã ghi vào sổ chi ${Store.money(sheet.paidAmount)} lúc ${Dates.stamp(sheet.paidTime)}", 13.5f, Pal.green, true).apply { setPadding(ui.dp(4), ui.dp(14), 0, 0) })
+                if (sheet.paidAmount != p.net) lower.addView(ui.txt("Số tính hiện tại là ${Store.money(p.net)}, khác với số đã ghi.", 12.5f, Pal.orange).apply { setPadding(ui.dp(4), ui.dp(2), 0, 0) })
+                lower.addView(ui.txt("Bỏ đánh dấu đã trả", 13.5f, Pal.blue, true).apply {
+                    setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(4)); setOnClickListener { dialogs.unmarkPaid(w, key) { a.reload() } }
+                })
+            } else {
+                lower.addView(ui.action("Trả lương → ghi vào sổ chi", Pal.green) { dialogs.confirmPay(w, key) { a.reload() } }, ui.lpM(-1, ui.dp(50), 0f, 0, 12, 0, 0))
+            }
+        }
+        renderLower()
+        body.addView(lower, ui.lpM(-1, -2, 0f, 0, 16, 0, 0))
+
+        scroll.addView(body)
+        return scroll
     }
 }

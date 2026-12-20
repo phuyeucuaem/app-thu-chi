@@ -11,10 +11,15 @@ class UtilityScreen(private val a: MainActivity, private val ui: Ui) {
     private var page = 0                       // 0 = danh sách tiện ích, 1 = Tính lương
     private val salary = SalaryScreen(a, ui)
 
-    /** Nút Quay lại / bấm lại tab Tiện ích: từ trang con về danh sách. Trả về true nếu đã xử lý. */
-    fun back(): Boolean { if (page == 0) return false; page = 0; return true }
+    /** Nút Quay lại / bấm lại tab Tiện ích: lùi một bước (lịch -> danh sách người -> danh sách tiện ích). Trả về true nếu đã xử lý. */
+    fun back(): Boolean {
+        if (page == 0) return false
+        if (page == 1 && salary.back()) return true
+        page = 0
+        return true
+    }
 
-    fun build(): View = if (page == 1) salary.build { page = 0; a.reload() } else menu()
+    fun build(): View = if (page == 1) salary.build() else menu()
 
     private fun menu(): View {
         val scroll = ScrollView(a)
