@@ -95,7 +95,7 @@ class ReportScreen(private val a: MainActivity, private val ui: Ui) {
         val total = sorted.sumOf { it.value }
 
         val pieRow = ui.row().apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(16), 0, ui.dp(12)) }
-        pieRow.addView(PieView(a, sorted.map { it.value }, Pal.slices, Pal.bg), ui.lp(ui.dp(190), ui.dp(190)))
+        pieRow.addView(PieView(a, sorted.map { it.value }, Pal.slices), ui.lp(ui.dp(190), ui.dp(190)))
         box.addView(pieRow)
 
         sorted.forEachIndexed { i, en ->

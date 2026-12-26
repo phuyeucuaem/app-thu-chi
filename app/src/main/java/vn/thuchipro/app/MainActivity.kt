@@ -49,7 +49,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Pal.bar; window.navigationBarColor = Pal.bg
+        window.statusBarColor = Color.rgb(15, 21, 38); window.navigationBarColor = Color.rgb(9, 12, 22)   // khớp hai đầu của nền cực quang
         ui = Ui(this)
         entryScreen = EntryScreen(this, ui); calendarScreen = CalendarScreen(this, ui); reportScreen = ReportScreen(this, ui)
         utilityScreen = UtilityScreen(this, ui); moreScreen = MoreScreen(this, ui)
@@ -87,14 +87,14 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- khung: thanh tiêu đề / nội dung / thanh điều hướng dưới
 
     private fun buildFrame() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Pal.bg) }
-        topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Pal.bar) }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = AuroraDrawable() }
+        topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = ui.glassBar() }
         titleView = ui.txt("", 21f, Color.WHITE, true).apply { gravity = Gravity.CENTER_VERTICAL }
         topBar.addView(titleView, LinearLayout.LayoutParams(0, ui.dp(56), 1f))
         content = FrameLayout(this)
-        // Thanh điều hướng bo tròn kiểu viên thuốc, nổi trên nền: viền sáng mảnh, mục đang chọn có viên sáng bên trong
-        bottomBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = ui.outline(Pal.panel, Color.rgb(74, 83, 102), 36, 1) }
-        bottomHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Pal.bg) }
+        // Thanh điều hướng kính bo tròn kiểu viên thuốc, nổi trên nền cực quang: viền sáng mảnh, mục đang chọn có viên kính sáng bên trong
+        bottomBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = ui.pill(36) }
+        bottomHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }   // trong suốt: thanh kính nổi trên nền cực quang
         bottomHolder.addView(bottomBar, LinearLayout.LayoutParams(-1, ui.dp(72)))
         root.addView(topBar, LinearLayout.LayoutParams(-1, -2))
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -155,7 +155,7 @@ class MainActivity : Activity() {
             val color = if (sel) Color.WHITE else Color.rgb(205, 210, 220)
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                if (sel) background = ui.round(Pal.select, 30)     // viên sáng bo tròn sau mục đang chọn
+                if (sel) background = ui.lens(30)     // viên kính sáng bo tròn sau mục đang chọn
                 setOnClickListener { if (i != tab) showTab(i) else if (i == 3 && utilityScreen.back()) reload() }
             }
             item.addView(ImageView(this).apply { setImageResource(ICONS[i]); setColorFilter(color) }, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))

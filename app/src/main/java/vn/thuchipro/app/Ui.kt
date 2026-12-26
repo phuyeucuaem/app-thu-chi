@@ -3,6 +3,7 @@ package vn.thuchipro.app
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -10,7 +11,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Bảng màu dùng chung cho toàn app (giữ nguyên tông xanh đen như widget). */
+/** Bảng màu dùng chung cho toàn app (tông xanh đen như widget; nền thật là AuroraDrawable, xem Glass.kt). */
 object Pal {
     val bg = Color.rgb(16, 19, 27)
     val bar = Color.rgb(27, 33, 46)        // thanh tiêu đề và thanh điều hướng dưới cùng
@@ -38,11 +39,24 @@ class Ui(private val ctx: Context) {
     fun txt(s: String, size: Float, color: Int, bold: Boolean = false): TextView =
         TextView(ctx).apply { text = s; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD }
 
-    fun round(color: Int, r: Int): GradientDrawable =
-        GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
+    // ---- Liquid Glass: mọi thẻ / nút / ô dùng hai hàm này nên tự thành mặt kính (xem Glass.kt)
+    private val density: Float = ctx.resources.displayMetrics.density
 
-    fun outline(fill: Int, stroke: Int, r: Int, widthDp: Int = 1): GradientDrawable =
-        GradientDrawable().apply { setColor(fill); cornerRadius = dp(r).toFloat(); setStroke(dp(widthDp), stroke) }
+    /** Mặt kính bo tròn. Màu tối trung tính (Pal.panel, Pal.cell...) = kính mờ; màu rực (xanh, đỏ, cam...) = kính màu bóng. */
+    fun round(color: Int, r: Int): Drawable = GlassDrawable.of(color, dp(r).toFloat(), 0, 0f, density)
+
+    /** Mặt kính có viền: viền màu rực thì vẽ đúng màu đó, viền tối trung tính thì thay bằng viền sáng của kính. */
+    fun outline(fill: Int, stroke: Int, r: Int, widthDp: Int = 1): Drawable =
+        GlassDrawable.of(fill, dp(r).toFloat(), stroke, dp(widthDp).toFloat(), density)
+
+    /** Thanh điều hướng viên thuốc nổi. */
+    fun pill(r: Int): Drawable = GlassDrawable.pill(Pal.panel, dp(r).toFloat(), density)
+
+    /** Viên kính sáng sau mục đang chọn của thanh điều hướng. */
+    fun lens(r: Int): Drawable = GlassDrawable.lens(dp(r).toFloat(), density)
+
+    /** Thanh tiêu đề bằng kính phẳng. */
+    fun glassBar(): Drawable = GlassDrawable.bar(Pal.bar, density)
 
     fun dot(color: Int): GradientDrawable =
         GradientDrawable().apply { setShape(GradientDrawable.OVAL); setColor(color) }

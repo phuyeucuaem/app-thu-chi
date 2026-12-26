@@ -55,7 +55,7 @@ class CalendarScreen(private val a: MainActivity, private val ui: Ui) {
         val names = listOf("T.2", "T.3", "T.4", "T.5", "T.6", "T.7", "CN")
         names.forEachIndexed { i, n ->
             val color = when (i) { 5 -> Pal.blue; 6 -> Pal.orange; else -> Color.WHITE }
-            row.addView(ui.txt(n, 13f, color, true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, ui.dp(6)); setBackgroundColor(Pal.panel) }, ui.lpM(0, -2, 1f, 1, 0, 1, 0))
+            row.addView(ui.txt(n, 13f, color, true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, ui.dp(6)); background = ui.round(Pal.panel, 8) }, ui.lpM(0, -2, 1f, 1, 0, 1, 0))
         }
         return row
     }

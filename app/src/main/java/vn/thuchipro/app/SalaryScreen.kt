@@ -166,7 +166,7 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
         val wk = ui.row()
         listOf("T.2", "T.3", "T.4", "T.5", "T.6", "T.7", "CN").forEachIndexed { i, n ->
             val color = when (i) { 5 -> Pal.blue; 6 -> Pal.orange; else -> Color.WHITE }
-            wk.addView(ui.txt(n, 13f, color, true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, ui.dp(6)); setBackgroundColor(Pal.panel) }, ui.lpM(0, -2, 1f, 1, 0, 1, 0))
+            wk.addView(ui.txt(n, 13f, color, true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, ui.dp(6)); background = ui.round(Pal.panel, 8) }, ui.lpM(0, -2, 1f, 1, 0, 1, 0))
         }
         body.addView(wk, ui.lpM(-1, -2, 0f, 0, 12, 0, 4))
 
