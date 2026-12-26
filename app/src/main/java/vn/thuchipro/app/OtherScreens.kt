@@ -6,23 +6,28 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-/** Tab "Tiện ích": danh sách tiện ích. Hiện có Tính lương; các tiện ích khác sẽ thêm sau. */
+/** Tab "Tiện ích": danh sách tiện ích. Hiện có Tính lương và Sự kiện & Nhắc nhở; các tiện ích khác sẽ thêm sau. */
 class UtilityScreen(private val a: MainActivity, private val ui: Ui) {
-    private var page = 0                       // 0 = danh sách tiện ích, 1 = Tính lương
+    private var page = 0                       // 0 = danh sách tiện ích, 1 = Tính lương, 2 = Sự kiện & Nhắc nhở
     private val salary = SalaryScreen(a, ui)
+    private val events = EventScreen(a, ui)
 
     /** Nút Quay lại / bấm lại tab Tiện ích: lùi một bước (lịch -> danh sách người -> danh sách tiện ích). Trả về true nếu đã xử lý. */
     fun back(): Boolean {
         if (page == 0) return false
         if (page == 1 && salary.back()) return true
+        if (page == 2 && events.back()) return true
         page = 0
         return true
     }
 
-    /** Tiêu đề thanh trên cùng: "Tính lương" khi đang ở mục Tính lương, còn lại là "Tiện ích". */
-    fun title(): String = if (page == 1) "Tính lương" else "Tiện ích"
+    /** Mở thẳng mục Sự kiện & Nhắc nhở (khi bấm vào thông báo sự kiện). */
+    fun openEvents() { page = 2 }
 
-    fun build(): View = if (page == 1) salary.build() else menu()
+    /** Tiêu đề thanh trên cùng: tên mục đang mở, còn ở danh sách thì là "Tiện ích". */
+    fun title(): String = when (page) { 1 -> "Tính lương"; 2 -> events.title(); else -> "Tiện ích" }
+
+    fun build(): View = when (page) { 1 -> salary.build(); 2 -> events.build(); else -> menu() }
 
     private fun menu(): View {
         val scroll = ScrollView(a)
@@ -37,6 +42,16 @@ class UtilityScreen(private val a: MainActivity, private val ui: Ui) {
         row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(ui.txt("›", 24f, Pal.muted).apply { setPadding(ui.dp(10), 0, 0, 0) })
         group.addView(row)
+        group.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))
+        val evRow = ui.row().apply { setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15)); setOnClickListener { page = 2; a.reload() } }
+        val evLeft = ui.col()
+        evLeft.addView(ui.txt("Sự kiện & Nhắc nhở", 16f, Color.WHITE, true))
+        val now = System.currentTimeMillis()
+        val upcoming = Events.all(a).count { it.enabled && Events.nextOccurrence(it, now) != null }
+        evLeft.addView(ui.txt(if (upcoming == 0) "Báo trước giờ họp, hạn đóng tiền, ngày giỗ (âm lịch), có chuông và rung" else "Báo trước giờ họp, hạn đóng tiền, ngày giỗ (âm lịch), có chuông và rung · $upcoming sự kiện sắp tới", 12.5f, Pal.muted).apply { setPadding(0, ui.dp(3), 0, 0) })
+        evRow.addView(evLeft, LinearLayout.LayoutParams(0, -2, 1f))
+        evRow.addView(ui.txt("›", 24f, Pal.muted).apply { setPadding(ui.dp(10), 0, 0, 0) })
+        group.addView(evRow)
         body.addView(group)
         body.addView(ui.txt("Các tiện ích khác sẽ được thêm vào sau.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(12), ui.dp(4), 0) })
         scroll.addView(body)

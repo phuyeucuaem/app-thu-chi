@@ -3,6 +3,7 @@ package vn.thuchipro.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
@@ -57,6 +58,7 @@ class MainActivity : Activity() {
         ThuChiWidget.refresh(this)
         TelegramBackup.schedule(this)   // bảo đảm báo thức sao lưu 00:00 luôn còn hiệu lực
         Reminder.schedule(this)         // bảo đảm báo thức nhắc ghi chi tiêu luôn còn hiệu lực
+        try { EventAlarms.scheduleAll(this) } catch (e: Exception) { }   // bảo đảm báo thức các sự kiện luôn còn hiệu lực
         Reminder.ensurePermission(this) // Android 13+: hỏi quyền hiện thông báo (chỉ hỏi một lần tự động)
         handleQuick()
     }
@@ -71,10 +73,14 @@ class MainActivity : Activity() {
         else if (tab != 0) showTab(0) else super.onBackPressed()
     }
 
-    /** Mở từ nút THU / CHI của widget: hộp nhập tiền hiện ngay. */
+    /** Mở từ nút THU / CHI của widget (hộp nhập tiền hiện ngay) hoặc từ thông báo sự kiện (mở mục Sự kiện & Nhắc nhở). */
     private fun handleQuick() {
         val t = intent.getStringExtra("quick_type")
         if (t == "THU" || t == "CHI") { intent.removeExtra("quick_type"); showEntry(t) }
+        if (intent.getStringExtra(EventAlarms.EXTRA_OPEN) != null) {
+            intent.removeExtra(EventAlarms.EXTRA_OPEN)
+            utilityScreen.openEvents(); showTab(3)
+        }
     }
 
     // ---------------------------------------------------------------- khung: thanh tiêu đề / nội dung / thanh điều hướng dưới
@@ -167,6 +173,10 @@ class MainActivity : Activity() {
             c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show()
     }
 
+    fun pickTime(hour: Int, minute: Int, onPick: (Int, Int) -> Unit) {
+        TimePickerDialog(this, TimePickerDialog.OnTimeSetListener { _, h, m -> onPick(h, m) }, hour, minute, true).show()
+    }
+
     /** Mở màn hình cài đặt thông báo của app (bật lại thông báo nếu lỡ tắt). */
     fun openNotificationSettings() {
         try {
@@ -194,8 +204,8 @@ class MainActivity : Activity() {
             .setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ -> Store.delete(this, e.id); reload() }.show()
     }
 
-    /** Hộp nhập một khoản thu / chi. */
-    fun showEntry(type: String) {
+    /** Hộp nhập một khoản thu / chi. Truyền [editing] để mở ở chế độ SỬA một khoản đã ghi (điền sẵn dữ liệu cũ). */
+    fun showEntry(type: String, editing: Entry? = null) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(12), ui.dp(20), 0) }
         // Số tiền: chỉ hiện bàn phím SỐ (chỉ nhận chữ số 0-9)
         val amount = EditText(this).apply { hint = "Số tiền (VNĐ)"; inputType = InputType.TYPE_CLASS_NUMBER; imeOptions = EditorInfo.IME_ACTION_NEXT; setTextColor(Color.WHITE); setHintTextColor(Pal.muted) }
@@ -203,10 +213,12 @@ class MainActivity : Activity() {
         val textType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         val cat = EditText(this).apply { hint = if (type == "THU") "Nguồn tiền (ví dụ: Lương, bán hàng)" else "Mục đích chi (ví dụ: Ăn uống, xăng xe)"; inputType = textType; imeOptions = EditorInfo.IME_ACTION_NEXT; setTextColor(Color.WHITE); setHintTextColor(Pal.muted) }
         val note = EditText(this).apply { hint = "Ghi chú (không bắt buộc)"; inputType = textType; imeOptions = EditorInfo.IME_ACTION_DONE; setTextColor(Color.WHITE); setHintTextColor(Pal.muted) }
+        if (editing != null) { amount.setText(dottedMoney(editing.amount)); cat.setText(editing.category); note.setText(editing.note) }
         attachMoneyFormatter(amount)
+        if (editing != null) amount.setSelection(amount.text.length)
         box.addView(amount); box.addView(cat); box.addView(note)
         // "Hủy" dùng nút trung lập nên nằm sát mép TRÁI hộp thoại, "Lưu" vẫn ở mép phải: xa nhau để không bấm nhầm
-        val dialog = AlertDialog.Builder(this).setTitle(if (type == "THU") "Ghi khoản thu" else "Ghi khoản chi").setView(box).setNeutralButton("Hủy", null).setPositiveButton("Lưu", null).create()
+        val dialog = AlertDialog.Builder(this).setTitle(if (editing != null) (if (type == "THU") "Sửa khoản thu" else "Sửa khoản chi") else (if (type == "THU") "Ghi khoản thu" else "Ghi khoản chi")).setView(box).setNeutralButton("Hủy", null).setPositiveButton("Lưu", null).create()
         // Mở hộp thoại là bật bàn phím ngay (kể cả khi mở từ widget), ô đầu tiên là Số tiền nên hiện bàn phím số
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         fun submit() {
@@ -214,7 +226,9 @@ class MainActivity : Activity() {
             // Báo lỗi ở ô nào thì đưa con trỏ về ô đó: bàn phím tự đổi đúng loại (số / chữ)
             if (n == null || n <= 0) { amount.error = "Nhập số tiền hợp lệ"; amount.requestFocus(); return }
             if (c.isBlank()) { cat.error = "Hãy nhập nguồn thu hoặc mục đích chi"; cat.requestFocus(); return }
-            Store.add(this, type, n, c, note.text.toString().trim()); dialog.dismiss(); reload()
+            if (editing != null) Store.update(this, editing.id, n, c, note.text.toString().trim())
+            else Store.add(this, type, n, c, note.text.toString().trim())
+            dialog.dismiss(); reload()
         }
         note.setOnEditorActionListener { _, actionId, _ -> if (actionId == EditorInfo.IME_ACTION_DONE) { submit(); true } else false }
         dialog.setOnShowListener { amount.requestFocus(); dialog.getButton(-1).setOnClickListener { submit() } }
@@ -269,7 +283,7 @@ class MainActivity : Activity() {
                 val json = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return
                 AlertDialog.Builder(this).setTitle("Khôi phục dữ liệu?").setMessage("Dữ liệu hiện tại sẽ được thay thế bằng bản sao đã chọn.")
                     .setNegativeButton("Hủy", null).setPositiveButton("Khôi phục") { _, _ ->
-                        try { Store.replace(this, json); reload(); Toast.makeText(this, "Khôi phục thành công", Toast.LENGTH_LONG).show() }
+                        try { Store.replace(this, json); try { EventAlarms.scheduleAll(this) } catch (e: Exception) { }; reload(); Toast.makeText(this, "Khôi phục thành công", Toast.LENGTH_LONG).show() }
                         catch (e: Exception) { Toast.makeText(this, "Tệp sao lưu không hợp lệ", Toast.LENGTH_LONG).show() }
                     }.show()
             }

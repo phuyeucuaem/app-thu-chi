@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Android 13+: hiện thông báo nhắc ghi chi tiêu trên thanh thông báo -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Sự kiện & Nhắc nhở: báo thức chính xác tới từng phút và rung khi có thông báo.
+         Android 12-12L: SCHEDULE_EXACT_ALARM; Android 13 trở lên: USE_EXACT_ALARM (tự được cấp cho app nhắc lịch, không phải hỏi người dùng) -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

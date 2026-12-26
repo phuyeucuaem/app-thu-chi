@@ -26,6 +26,12 @@ object Store {
         val list = all(c); list.add(0, Entry(UUID.randomUUID().toString(),type,amount,category,note,System.currentTimeMillis())); save(c,list)
         if (type == "CHI") Reminder.clearNotification(c)   // đã ghi chi hôm nay: gỡ thông báo nhắc đang treo
     }
+    /** Sửa số tiền, mục đích và ghi chú của một khoản; giữ nguyên loại thu/chi, thời gian và mã. */
+    fun update(c: Context, id: String, amount: Long, category: String, note: String) {
+        val l = all(c); val i = l.indexOfFirst { it.id == id }
+        if (i < 0) return
+        l[i] = l[i].copy(amount = amount, category = category, note = note); save(c, l)
+    }
     fun delete(c: Context, id: String) { val l = all(c); l.removeAll { it.id == id }; save(c, l) }
     fun money(v: Long): String = NumberFormat.getNumberInstance(Locale("vi","VN")).format(v) + " đ"
     fun balance(c: Context): Long = all(c).sumOf { if (it.type == "THU") it.amount else -it.amount }
@@ -56,14 +62,19 @@ object Store {
         val o = JSONObject(t)
         val entries = parseEntries(o.getJSONArray("entries"))
         val pay = if (o.has("workers")) Payroll.parseBackup(o.getJSONArray("workers"), if (o.has("sheets")) o.getJSONArray("sheets") else null) else null
+        val events = if (o.has("events")) Events.parse(o.getJSONArray("events")) else null
         save(c, entries)
         if (pay != null) Payroll.replace(c, pay.first, pay.second)
+        if (events != null) Events.replace(c, events)
     }
 
-    /** Tệp sao lưu: mảng giao dịch như cũ; nếu có dữ liệu tính lương thì thêm vào dạng {"entries", "workers", "sheets"}. */
+    /** Tệp sao lưu: mảng giao dịch như cũ; nếu có dữ liệu tính lương hoặc sự kiện thì thêm vào dạng {"entries", "workers", "sheets", "events"}. */
     fun export(c: Context): String {
-        if (!Payroll.hasData(c)) return entriesJson(all(c)).toString(2)
-        return JSONObject().put("app", "ThuChi").put("version", 2).put("entries", entriesJson(all(c)))
-            .put("workers", Payroll.workersBackup(c)).put("sheets", Payroll.sheetsBackup(c)).toString(2)
+        val pay = Payroll.hasData(c); val ev = Events.hasData(c)
+        if (!pay && !ev) return entriesJson(all(c)).toString(2)
+        val o = JSONObject().put("app", "ThuChi").put("version", 3).put("entries", entriesJson(all(c)))
+        if (pay) o.put("workers", Payroll.workersBackup(c)).put("sheets", Payroll.sheetsBackup(c))
+        if (ev) o.put("events", Events.backup(c))
+        return o.toString(2)
     }
 }

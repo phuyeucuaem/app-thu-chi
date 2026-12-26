@@ -80,11 +80,13 @@ class SalaryScreen(private val a: MainActivity, private val ui: Ui) {
         if (entered) {
             val p = Payroll.calc(w, s!!)
             val shown = if (s.paid) s.paidAmount else p.net
-            right.addView(ui.txt(Store.money(shown), 16f, if (shown >= 0L) Pal.green else Pal.red, true))
+            // Phải đặt rộng theo nội dung: mặc định trong cột dọc là "chiếm hết bề ngang" nên bị ép bằng độ rộng của nhãn Chưa trả
+            right.addView(ui.txt(Store.money(shown), 16f, if (shown >= 0L) Pal.green else Pal.red, true),
+                LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
             val chip = if (s.paid) chip("Đã trả", Pal.green) else if (p.net > 0L) chip("Chưa trả", Pal.orange) else chip("Không phải trả", Pal.muted)
             right.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(5); gravity = Gravity.END })
         } else {
-            right.addView(ui.txt("—", 16f, Pal.dim, true))
+            right.addView(ui.txt("—", 16f, Pal.dim, true), LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
         }
         row.addView(right, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(10) })
         row.addView(ui.txt("›", 24f, Pal.muted).apply { setPadding(ui.dp(10), 0, 0, 0) })

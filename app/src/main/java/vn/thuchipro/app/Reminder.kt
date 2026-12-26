@@ -186,7 +186,10 @@ object Reminder {
     }
 }
 
-/** Nhận báo thức nhắc nhở, nút "Hôm nay không chi" trên thông báo, và đặt lại lịch sau khi khởi động máy / cập nhật app. */
+/**
+ * Nhận báo thức nhắc ghi chi tiêu, báo thức Sự kiện & Nhắc nhở, nút "Hôm nay không chi" trên thông báo,
+ * và đặt lại mọi lịch sau khi khởi động máy / cập nhật app / đổi giờ.
+ */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
@@ -196,7 +199,14 @@ class ReminderReceiver : BroadcastReceiver() {
                 try { Reminder.fire(app, intent.getIntExtra("slot", 0), intent.getLongExtra("planned", 0L)) } catch (e: Exception) { }
             }
             Reminder.ACTION_NO_SPEND -> Reminder.markNoSpend(app)
-            else -> Reminder.schedule(app)
+            EventAlarms.ACTION_FIRE -> {
+                val id = intent.getStringExtra("id") ?: return
+                try { EventAlarms.onFire(app, id, intent.getLongExtra("planned", 0L)) } catch (e: Exception) { }
+            }
+            else -> {
+                Reminder.schedule(app)
+                try { EventAlarms.scheduleAll(app) } catch (e: Exception) { }
+            }
         }
     }
 }
