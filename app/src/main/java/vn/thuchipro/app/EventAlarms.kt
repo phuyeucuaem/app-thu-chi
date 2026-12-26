@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import kotlin.math.abs
@@ -16,6 +17,7 @@ import kotlin.math.abs
  * Mỗi sự kiện giữ ĐÚNG MỘT báo thức: mốc nhắc gần nhất sắp tới. Khi nổ, app phát thông báo rồi đặt báo thức cho mốc kế tiếp
  * (mốc trước giờ khác, hoặc lần lặp sau), nên không bao giờ phải đặt hàng trăm báo thức một lúc.
  * Chuông và rung chọn theo từng sự kiện bằng 4 kênh thông báo (chuông+rung, chỉ chuông, chỉ rung, im lặng).
+ * Nhạc chuông là bài dài (mặc định ~30 giây) chọn chung trong EventSound.
  */
 object EventAlarms {
     const val ACTION_FIRE = "vn.thuchipro.app.EVENT_FIRE"
@@ -76,10 +78,11 @@ object EventAlarms {
 
     // ---------------------------------------------------------------- thông báo
 
-    private fun channelId(sound: Boolean, vibrate: Boolean): String =
-        "su_kien_" + (if (sound) "chuong" else "im") + "_" + (if (vibrate) "rung" else "khongrung")
+    /** Mã kênh. Kênh có chuông mang khóa của nhạc chuông đang chọn (xem EventSound.key), nên đổi nhạc là sang kênh mới. */
+    private fun channelId(c: Context, sound: Boolean, vibrate: Boolean): String =
+        "su_kien_" + (if (sound) EventSound.key(c) else "im") + "_" + (if (vibrate) "rung" else "khongrung")
 
-    private fun ensureChannel(nm: NotificationManager, sound: Boolean, vibrate: Boolean) {
+    private fun ensureChannel(c: Context, nm: NotificationManager, sound: Boolean, vibrate: Boolean) {
         if (Build.VERSION.SDK_INT < 26) return
         val name = when {
             sound && vibrate -> "Sự kiện: chuông và rung"
@@ -87,12 +90,26 @@ object EventAlarms {
             vibrate -> "Sự kiện: chỉ rung"
             else -> "Sự kiện: im lặng"
         }
-        val ch = NotificationChannel(channelId(sound, vibrate), name, if (sound || vibrate) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_LOW)
+        val ch = NotificationChannel(channelId(c, sound, vibrate), name, if (sound || vibrate) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_LOW)
         ch.description = "Nhắc sự kiện, cuộc họp theo giờ bạn đã đặt"
-        if (!sound) ch.setSound(null, null)           // còn chuông: dùng nhạc thông báo mặc định của máy, đổi được trong cài đặt thông báo
+        if (sound) {
+            // Nhạc chuông dài của app (hoặc bài đã chọn); phát đến hết bài, kéo thông báo đi là tắt
+            ch.setSound(EventSound.uri(c), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+        } else ch.setSound(null, null)
         ch.enableVibration(vibrate)
         if (vibrate) ch.vibrationPattern = longArrayOf(0, 500, 250, 500, 250, 500)
         nm.createNotificationChannel(ch)
+        removeOldChannels(c, nm)
+    }
+
+    /** Xóa các kênh sự kiện của nhạc chuông cũ (kể cả kênh của bản trước dùng nhạc thông báo ngắn mặc định). */
+    private fun removeOldChannels(c: Context, nm: NotificationManager) {
+        if (Build.VERSION.SDK_INT < 26) return
+        try {
+            val keep = HashSet<String>()
+            for (sound in listOf(true, false)) for (vib in listOf(true, false)) keep.add(channelId(c, sound, vib))
+            for (ch in nm.notificationChannels) if (ch.id.startsWith("su_kien_") && ch.id !in keep) nm.deleteNotificationChannel(ch.id)
+        } catch (e: Exception) { }
     }
 
     private fun hhmm(ts: Long): String = Dates.timeLabel(ts)
@@ -100,7 +117,7 @@ object EventAlarms {
     @Suppress("DEPRECATION")
     private fun notify(c: Context, e: EventItem, offset: Int, occ: Long, test: Boolean) {
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        ensureChannel(nm, e.sound, e.vibrate)
+        ensureChannel(c, nm, e.sound, e.vibrate)
         val whenText = hhmm(occ) + " · " + if (e.lunar) Events.dateWithLunar(occ) else Dates.dayLabel(occ)
         val head = when {
             test -> "Thông báo thử"
@@ -110,7 +127,7 @@ object EventAlarms {
         val body = head + " · " + whenText + (if (e.note.isBlank()) "" else "\n" + e.note)
         val open = Intent(c, MainActivity::class.java).putExtra(EXTRA_OPEN, "1").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val openPi = PendingIntent.getActivity(c, 7401, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, channelId(e.sound, e.vibrate)) else Notification.Builder(c)
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, channelId(c, e.sound, e.vibrate)) else Notification.Builder(c)
         b.setSmallIcon(R.drawable.ic_stat_event)
             .setContentTitle(e.title)
             .setContentText(head + " · " + whenText)
@@ -123,7 +140,7 @@ object EventAlarms {
         if (Build.VERSION.SDK_INT < 26) {
             // Máy đời cũ không có kênh thông báo: chuông / rung đặt trực tiếp trên thông báo
             var d = 0
-            if (e.sound) d = d or Notification.DEFAULT_SOUND
+            if (e.sound) b.setSound(EventSound.uri(c))
             if (e.vibrate) d = d or Notification.DEFAULT_VIBRATE
             b.setDefaults(d).setPriority(Notification.PRIORITY_HIGH)
         }

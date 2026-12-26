@@ -34,6 +34,9 @@ class EventScreen(private val a: MainActivity, private val ui: Ui) {
     private var draft: Draft? = null
     private var isNew = true
     private var filter = 0            // 0 tất cả, 1 dương lịch, 2 âm lịch
+    private var calYear = Calendar.getInstance().get(Calendar.YEAR)          // tháng đang xem trên bảng lịch
+    private var calMonth0 = Calendar.getInstance().get(Calendar.MONTH)
+    private var selDay = 0            // ngày đang chọn trên bảng lịch, dạng 20261230; 0 = chưa chọn
 
     private val PRESETS = listOf(0, 5, 10, 15, 30, 60, 120, 1440)
     private val REPEATS = listOf(Events.NONE to "Một lần", Events.DAILY to "Hằng ngày", Events.WEEKLY to "Hằng tuần", Events.MONTHLY to "Hằng tháng", Events.YEARLY to "Hằng năm")
@@ -71,16 +74,24 @@ class EventScreen(private val a: MainActivity, private val ui: Ui) {
         val now = System.currentTimeMillis()
         val all = Events.all(a)
         val scroll = ScrollView(a)
-        val body = ui.col().apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(24)) }
-        body.addView(ui.action("＋  Thêm sự kiện", Pal.blue) { draft = newDraft(); isNew = true; a.reload() }, ui.lp(-1, ui.dp(50)))
+        val body = ui.col().apply { setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(24)) }
 
-        // Thông báo của app đang bị tắt thì sự kiện sẽ không báo được: nhắc ngay ở đầu trang
+        // Thông báo của app đang bị tắt thì sự kiện sẽ không kêu: nhắc ngay ở đầu trang
         if (all.any { it.enabled } && !Reminder.allowed(a)) {
             val warn = ui.col().apply { setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12)); background = ui.outline(Pal.panel, Pal.orange, 12, 1) }
             warn.addView(ui.txt("Thông báo của Thu Chi đang bị tắt nên sự kiện sẽ không kêu. Bấm để bật.", 13f, Pal.orange, true))
             warn.setOnClickListener { Reminder.ensurePermission(a, true); a.openNotificationSettings() }
-            body.addView(warn, ui.lpM(-1, -2, 0f, 0, 12, 0, 0))
+            body.addView(warn, ui.lpM(-1, -2, 0f, 0, 0, 0, 10))
         }
+
+        // Bảng lịch tháng, rồi sự kiện của ngày đang chọn (hoặc các sự kiện sắp tới)
+        val map = occurrencesInMonth(all)
+        body.addView(calendarView(map, now))
+        body.addView(legend(), ui.lpM(-1, -2, 0f, 4, 8, 0, 0))
+        body.addView(agenda(all, map, now))
+
+        // Phần quản lý: thêm sự kiện, bộ lọc và toàn bộ danh sách
+        body.addView(ui.action("＋  Thêm sự kiện", Pal.blue) { draft = newDraft(); isNew = true; a.reload() }, ui.lpM(-1, ui.dp(50), 0f, 0, 20, 0, 0))
 
         // Bộ lọc
         val nSolar = all.count { !it.lunar }; val nLunar = all.count { it.lunar }
@@ -105,14 +116,164 @@ class EventScreen(private val a: MainActivity, private val ui: Ui) {
         }
         items.forEach { (e, occ) -> body.addView(card(e, occ, now), ui.lpM(-1, -2, 0f, 0, 10, 0, 0)) }
 
-        if (all.isNotEmpty()) {
-            body.addView(ui.txt("Đổi nhạc chuông, âm lượng hoặc kiểu rung: mở cài đặt thông báo của app và chọn kênh \"Sự kiện\".", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), 0) })
-            body.addView(ui.txt("Mở cài đặt thông báo", 14f, Pal.blue, true).apply { setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8)); setOnClickListener { a.openNotificationSettings() } })
-        }
+        // Nhạc chuông chung cho mọi sự kiện
+        body.addView(ui.section("NHẠC CHUÔNG BÁO SỰ KIỆN"))
+        body.addView(soundRow())
+        body.addView(ui.action("Gửi thử thông báo", Pal.select) { sendTest(toEvent(newDraft()).copy(title = "Sự kiện thử")) }, ui.lpM(-1, ui.dp(46), 0f, 0, 10, 0, 0))
+        body.addView(ui.txt("Âm lượng và kiểu rung: mở cài đặt thông báo của app.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(12), ui.dp(4), 0) })
+        body.addView(ui.txt("Mở cài đặt thông báo", 14f, Pal.blue, true).apply { setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8)); setOnClickListener { a.openNotificationSettings() } })
         scroll.addView(body)
         return scroll
     }
 
+    // ================================================================ bảng lịch tháng
+
+    private fun shiftMonth(delta: Int) {
+        calMonth0 += delta
+        if (calMonth0 < 0) { calMonth0 = 11; calYear-- } else if (calMonth0 > 11) { calMonth0 = 0; calYear++ }
+        selDay = 0
+        a.reload()
+    }
+
+    /** Các lần diễn ra của mọi sự kiện trong tháng đang xem: ngày trong tháng -> danh sách (sự kiện, thời điểm), sắp theo giờ. */
+    private fun occurrencesInMonth(all: List<EventItem>): Map<Int, List<Pair<EventItem, Long>>> {
+        val from = Dates.monthStart(calYear, calMonth0); val to = Dates.monthStart(calYear, calMonth0 + 1)
+        val out = HashMap<Int, MutableList<Pair<EventItem, Long>>>()
+        val cal = Calendar.getInstance()
+        for (e in all) {
+            var t = from; var guard = 0
+            while (guard++ < 40) {
+                val occ = Events.nextOccurrence(e, t) ?: break
+                if (occ >= to) break
+                cal.timeInMillis = occ
+                out.getOrPut(cal.get(Calendar.DAY_OF_MONTH)) { mutableListOf() }.add(Pair(e, occ))
+                t = occ + 1
+            }
+        }
+        out.values.forEach { l -> l.sortBy { it.second } }
+        return out
+    }
+
+    private fun calendarView(map: Map<Int, List<Pair<EventItem, Long>>>, now: Long): View {
+        val box = ui.col()
+        box.addView(ui.periodBar(Dates.two(calMonth0 + 1) + "/" + calYear, "", { shiftMonth(-1) }, { shiftMonth(1) }) {
+            a.pickDate(Dates.monthStart(calYear, calMonth0)) { y, mo, _ -> calYear = y; calMonth0 = mo; selDay = 0; a.reload() }
+        }, ui.lp(-1, ui.dp(44)))
+        val wk = ui.row()
+        listOf("T.2", "T.3", "T.4", "T.5", "T.6", "T.7", "CN").forEachIndexed { i, n ->
+            val color = when (i) { 5 -> Pal.blue; 6 -> Pal.orange; else -> Color.WHITE }
+            wk.addView(ui.txt(n, 13f, color, true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, ui.dp(6)); setBackgroundColor(Pal.panel) }, ui.lpM(0, -2, 1f, 2, 0, 2, 0))
+        }
+        box.addView(wk, ui.lpM(-1, -2, 0f, 0, 10, 0, 4))
+        val first = Calendar.getInstance(); first.timeInMillis = Dates.monthStart(calYear, calMonth0)
+        val offset = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7                // thứ Hai = 0 ... Chủ nhật = 6
+        val days = Dates.daysIn(calYear, calMonth0)
+        val today = Dates.dayKey(now)
+        val rows = (offset + days + 6) / 7
+        var day = 1
+        for (r in 0 until rows) {
+            val line = ui.row()
+            for (c in 0 until 7) {
+                if (r * 7 + c < offset || day > days) line.addView(View(a), ui.lpM(0, ui.dp(54), 1f, 2, 2, 2, 2))
+                else { line.addView(dayCell(day, c, map[day], today), ui.lpM(0, ui.dp(54), 1f, 2, 2, 2, 2)); day++ }
+            }
+            box.addView(line)
+        }
+        return box
+    }
+
+    /** Một ô ngày: số dương lịch, ngày âm nhỏ bên dưới (mùng 1 âm ghi "1/tháng") và chấm màu nếu có sự kiện. */
+    private fun dayCell(d: Int, col: Int, evs: List<Pair<EventItem, Long>>?, today: Int): View {
+        val key = calYear * 10000 + (calMonth0 + 1) * 100 + d
+        val isToday = key == today; val sel = key == selDay
+        val box = ui.col().apply {
+            gravity = Gravity.CENTER
+            background = when { sel -> ui.outline(Pal.select, Color.WHITE, 9, 2); isToday -> ui.outline(Pal.cell, Pal.blue, 9, 2); else -> ui.round(Pal.cell, 9) }
+            setOnClickListener { selDay = if (sel) 0 else key; a.reload() }
+        }
+        val centered = { LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL } }
+        val numColor = when (col) { 5 -> Pal.blue; 6 -> Pal.orange; else -> Color.WHITE }
+        box.addView(ui.txt(d.toString(), 15f, numColor, true), centered())
+        val l = LunarCalendar.toLunar(d, calMonth0 + 1, calYear)
+        box.addView(ui.txt(if (l.day == 1) "1/${l.month}" else l.day.toString(), 9.5f, if (l.day == 1) Pal.orange else Pal.muted), centered())
+        val dots = ui.row().apply { gravity = Gravity.CENTER }
+        evs?.map { it.first.lunar }?.distinct()?.forEach { lunar ->
+            dots.addView(View(a).apply { background = ui.dot(if (lunar) Pal.orange else Pal.blue) }, LinearLayout.LayoutParams(ui.dp(6), ui.dp(6)).apply { leftMargin = ui.dp(1); rightMargin = ui.dp(1) })
+        }
+        box.addView(dots, LinearLayout.LayoutParams(-2, ui.dp(8)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        return box
+    }
+
+    private fun legend(): View {
+        val row = ui.row()
+        fun item(color: Int, text: String) {
+            row.addView(View(a).apply { background = ui.dot(color) }, LinearLayout.LayoutParams(ui.dp(8), ui.dp(8)).apply { rightMargin = ui.dp(6) })
+            row.addView(ui.txt(text, 12f, Pal.muted), LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(14) })
+        }
+        item(Pal.blue, "Dương lịch"); item(Pal.orange, "Âm lịch")
+        row.addView(ui.txt("Số nhỏ dưới ngày là ngày âm", 12f, Pal.dim))
+        return row
+    }
+
+    /** Dưới bảng lịch: sự kiện của ngày đang chọn, hoặc (chưa chọn ngày) vài sự kiện sắp tới. */
+    private fun agenda(all: List<EventItem>, map: Map<Int, List<Pair<EventItem, Long>>>, now: Long): View {
+        val box = ui.col()
+        if (selDay != 0) {
+            val dd = selDay % 100
+            val ts = Dates.dayStart(calYear, calMonth0, dd)
+            box.addView(ui.section("NGÀY " + Events.dateWithLunar(ts)))
+            val list = map[dd] ?: emptyList()
+            if (list.isEmpty()) box.addView(ui.txt("Không có sự kiện nào trong ngày này.", 14f, Pal.muted).apply { setPadding(ui.dp(4), 0, 0, ui.dp(6)) })
+            list.forEach { (e, occ) -> box.addView(miniRow(e, occ, now), ui.lpM(-1, -2, 0f, 0, 0, 0, 8)) }
+            box.addView(ui.txt("＋ Thêm sự kiện vào ngày này", 14f, Pal.blue, true).apply {
+                setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6)); setOnClickListener { draft = newDraft(ts); isNew = true; a.reload() }
+            })
+        } else {
+            box.addView(ui.section("SỰ KIỆN SẮP TỚI"))
+            val up = all.mapNotNull { e -> Events.nextOccurrence(e, now)?.let { Pair(e, it) } }.sortedBy { it.second }.take(4)
+            if (up.isEmpty()) box.addView(ui.txt("Chưa có sự kiện sắp tới.", 14f, Pal.muted).apply { setPadding(ui.dp(4), 0, 0, ui.dp(6)) })
+            up.forEach { (e, occ) -> box.addView(miniRow(e, occ, now), ui.lpM(-1, -2, 0f, 0, 0, 0, 8)) }
+        }
+        return box
+    }
+
+    /** Chip đếm ngược "Còn N ngày nữa": cam khi còn chưa tới một ngày, xanh khi còn xa, xám khi đã tắt hoặc đã qua. */
+    private fun countdownChip(e: EventItem, occ: Long?, now: Long): TextView {
+        val text: String; val color: Int
+        if (!e.enabled) { text = "Đã tắt"; color = Pal.muted }
+        else if (occ == null || occ < now) { text = "Đã qua"; color = Pal.muted }
+        else {
+            text = Events.countdown(now, occ)
+            color = if (occ - now < 2L * 24 * 60 * 60 * 1000) Pal.orange else Pal.blue
+        }
+        return chip(text, color)
+    }
+
+    /** Một dòng gọn trong phần "sự kiện sắp tới" / "sự kiện của ngày": ô ngày, tên + giờ, đếm ngược. Bấm để sửa. */
+    private fun miniRow(e: EventItem, occ: Long, now: Long): View {
+        val cal = Calendar.getInstance(); cal.timeInMillis = occ
+        val d = cal.get(Calendar.DAY_OF_MONTH); val m = cal.get(Calendar.MONTH) + 1
+        val accent = if (e.lunar) Pal.orange else Pal.blue
+        val row = ui.row().apply {
+            setPadding(ui.dp(10), ui.dp(8), ui.dp(12), ui.dp(8)); background = ui.round(Pal.panel, 14)
+            alpha = if (e.enabled) 1f else 0.62f
+            setOnClickListener { draft = fromEvent(e); isNew = false; a.reload() }
+        }
+        val dateBox = ui.col().apply { gravity = Gravity.CENTER; background = ui.outline(Pal.cell, accent, 10, 1) }
+        dateBox.addView(ui.txt(d.toString(), 17f, accent, true), LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        dateBox.addView(ui.txt("Th$m", 10.5f, Pal.muted), LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        row.addView(dateBox, LinearLayout.LayoutParams(ui.dp(46), ui.dp(46)))
+        val mid = ui.col()
+        mid.addView(ui.txt(e.title, 15f, Color.WHITE, true), LinearLayout.LayoutParams(-2, -2))
+        val sub = Dates.timeLabel(occ) + " · " + LunarCalendar.toLunar(d, m, cal.get(Calendar.YEAR)).label() +
+            (if (e.lunar || e.repeat != Events.NONE) " · " + Events.repeatLabel(e) else "")
+        mid.addView(ui.txt(sub, 12.5f, Pal.muted), LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(2) })
+        row.addView(mid, ui.lpM(0, -2, 1f, 12, 0, 8, 0))
+        row.addView(countdownChip(e, occ, now), LinearLayout.LayoutParams(-2, -2))
+        return row
+    }
+
+    /** Thẻ đầy đủ của một sự kiện trong danh sách quản lý. */
     private fun card(e: EventItem, occ: Long?, now: Long): View {
         val past = occ == null
         val card = ui.col().apply {
@@ -123,10 +284,7 @@ class EventScreen(private val a: MainActivity, private val ui: Ui) {
         // Dòng 1: tên và đếm ngược
         val top = ui.row()
         top.addView(ui.txt(e.title, 16f, Color.WHITE, true), ui.lp(0, -2, 1f))
-        val cd = Events.countdown(now, occ)
-        val soon = cd == "Ngày mai" || cd == "Ngay bây giờ" || (cd.startsWith("Còn") && !cd.endsWith("ngày nữa"))   // trong vòng 1 ngày: màu cam
-        val cdColor = if (!e.enabled || past) Pal.muted else if (soon) Pal.orange else Pal.blue
-        top.addView(chip(if (!e.enabled) "Đã tắt" else cd, cdColor), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(8) })
+        top.addView(countdownChip(e, occ, now), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(8) })
         card.addView(top)
         // Dòng 2: loại lịch và kiểu lặp
         val tags = ui.row().apply { setPadding(0, ui.dp(7), 0, 0) }
@@ -161,10 +319,42 @@ class EventScreen(private val a: MainActivity, private val ui: Ui) {
             .setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ -> EventAlarms.cancel(a, e.id); Events.delete(a, e.id); a.reload() }.show()
     }
 
+    // ================================================================ nhạc chuông
+
+    /** Hàng "Nhạc chuông: <tên> ›", bấm để chọn. */
+    private fun soundRow(): View {
+        val row = ui.row().apply {
+            setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13)); background = ui.round(Pal.panel, 14)
+            setOnClickListener { chooseSound() }
+        }
+        row.addView(ui.txt("Nhạc chuông", 15f, Color.WHITE, true), ui.lp(0, -2, 1f))
+        row.addView(ui.txt(EventSound.label(a) + "  ›", 14f, Pal.blue, true))
+        return row
+    }
+
+    private fun chooseSound() {
+        val items = arrayOf("Chuông dài của app (khoảng 30 giây)", "Chuông điện thoại mặc định", "Chuông báo thức mặc định", "Chọn bài khác trong máy…")
+        AlertDialog.Builder(a).setTitle("Nhạc chuông báo sự kiện").setItems(items) { _, which ->
+            if (which == EventSound.CUSTOM) a.pickRingtone()
+            else { EventSound.set(a, which); toast("Đã đổi nhạc chuông. Bấm \"Gửi thử thông báo\" để nghe."); a.reload() }
+        }.setNegativeButton("Hủy", null).show()
+    }
+
+    /** Gửi ngay một thông báo thử với đúng nhạc chuông / rung đang chọn. */
+    private fun sendTest(e: EventItem) {
+        if (!Reminder.allowed(a)) { Reminder.ensurePermission(a, true); toast("Hãy cho phép thông báo cho Thu Chi (mở cài đặt thông báo bên dưới) rồi thử lại.") }
+        else {
+            try { EventAlarms.showTest(a, e); toast("Đã gửi! Kéo thanh thông báo từ trên xuống để xem.") } catch (ex: Exception) { toast("Không gửi được thông báo thử") }
+        }
+    }
+
     // ================================================================ bản nháp
 
-    private fun newDraft(): Draft {
-        val c = Calendar.getInstance(); c.add(Calendar.HOUR_OF_DAY, 1)      // mặc định: đầu giờ kế tiếp
+    private fun newDraft(forDay: Long? = null): Draft {
+        val c = Calendar.getInstance()
+        // Mặc định: đầu giờ kế tiếp; thêm từ một ngày khác hôm nay trên bảng lịch thì lấy ngày đó lúc 08:00
+        if (forDay != null && Dates.dayKey(forDay) != Dates.dayKey(c.timeInMillis)) { c.timeInMillis = forDay; c.set(Calendar.HOUR_OF_DAY, 8) }
+        else c.add(Calendar.HOUR_OF_DAY, 1)
         val sy = c.get(Calendar.YEAR); val sm = c.get(Calendar.MONTH) + 1; val sd = c.get(Calendar.DAY_OF_MONTH)
         val l = LunarCalendar.toLunar(sd, sm, sy)
         return Draft(Events.newId(), "", "", false, sy, sm, sd, l.day, l.month, c.get(Calendar.HOUR_OF_DAY), 0, Events.NONE, mutableListOf(0, 15), true, true, true)
@@ -326,14 +516,11 @@ class EventScreen(private val a: MainActivity, private val ui: Ui) {
         val sound = Switch(a).apply { text = "Phát chuông"; setTextColor(Color.WHITE); isChecked = d.sound; setPadding(0, ui.dp(8), 0, ui.dp(8)); setOnCheckedChangeListener { _, v -> d.sound = v } }
         val vib = Switch(a).apply { text = "Rung"; setTextColor(Color.WHITE); isChecked = d.vibrate; setPadding(0, ui.dp(8), 0, ui.dp(8)); setOnCheckedChangeListener { _, v -> d.vibrate = v } }
         body.addView(sound); body.addView(vib)
+        body.addView(soundRow(), ui.lpM(-1, -2, 0f, 0, 6, 0, 0))
         body.addView(ui.action("Gửi thử thông báo", Pal.select) {
-            if (!Reminder.allowed(a)) { Reminder.ensurePermission(a, true); toast("Hãy cho phép thông báo cho Thu Chi (mở cài đặt thông báo bên dưới) rồi thử lại.") }
-            else {
-                val t = if (d.title.isBlank()) "Sự kiện thử" else d.title.trim()
-                try { EventAlarms.showTest(a, toEvent(d).copy(title = t)); toast("Đã gửi! Kéo thanh thông báo từ trên xuống để xem.") } catch (e: Exception) { toast("Không gửi được thông báo thử") }
-            }
+            sendTest(toEvent(d).copy(title = if (d.title.isBlank()) "Sự kiện thử" else d.title.trim()))
         }, ui.lpM(-1, ui.dp(46), 0f, 0, 10, 0, 0))
-        body.addView(ui.txt("Mở cài đặt thông báo (đổi nhạc chuông, âm lượng)", 13.5f, Pal.blue, true).apply {
+        body.addView(ui.txt("Mở cài đặt thông báo (âm lượng, kiểu rung)", 13.5f, Pal.blue, true).apply {
             setPadding(ui.dp(4), ui.dp(12), ui.dp(4), ui.dp(4)); setOnClickListener { a.openNotificationSettings() }
         })
 
@@ -356,6 +543,10 @@ class EventScreen(private val a: MainActivity, private val ui: Ui) {
         Events.upsert(a, e)
         EventAlarms.schedule(a, e)
         draft = null
+        Events.nextOccurrence(e, now)?.let { occ ->          // bảng lịch nhảy tới ngày của sự kiện vừa lưu
+            val c = Calendar.getInstance(); c.timeInMillis = occ
+            calYear = c.get(Calendar.YEAR); calMonth0 = c.get(Calendar.MONTH); selDay = Dates.dayKey(occ)
+        }
         if (e.enabled && !Reminder.allowed(a)) Reminder.ensurePermission(a, true)
         toast(when {
             !e.enabled -> "Đã lưu. Sự kiện đang tắt thông báo."

@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.media.RingtoneManager
 import android.net.Uri
 import android.graphics.Color
 import android.os.Build
@@ -41,7 +42,7 @@ class MainActivity : Activity() {
 
     private var tab = 0
     private var insL = 0; private var insT = 0; private var insR = 0; private var insB = 0
-    private val CREATE_BACKUP = 71; private val RESTORE_BACKUP = 72
+    private val CREATE_BACKUP = 71; private val RESTORE_BACKUP = 72; private val PICK_RINGTONE = 73
 
     private val LABELS = arrayOf("Nhập vào", "Lịch", "Báo cáo", "Tiện ích", "Khác")
     private val ICONS = intArrayOf(R.drawable.ic_nav_edit, R.drawable.ic_nav_calendar, R.drawable.ic_nav_report, R.drawable.ic_nav_apps, R.drawable.ic_nav_more)
@@ -270,10 +271,29 @@ class MainActivity : Activity() {
         startActivityForResult(i, RESTORE_BACKUP)
     }
 
+    /** Mở trình chọn nhạc chuông của hệ thống để chọn bài báo sự kiện; kết quả về onActivityResult. */
+    fun pickRingtone() {
+        val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Nhạc chuông báo sự kiện")
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+        if (EventSound.mode(this) == EventSound.CUSTOM) i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(EventSound.customUri(this)))
+        try { startActivityForResult(i, PICK_RINGTONE) } catch (e: Exception) { Toast.makeText(this, "Máy không có trình chọn nhạc chuông", Toast.LENGTH_LONG).show() }
+    }
+
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
+        if (requestCode == PICK_RINGTONE) {
+            @Suppress("DEPRECATION")
+            val picked = data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) ?: return
+            EventSound.set(this, EventSound.CUSTOM, picked.toString())
+            reload()
+            Toast.makeText(this, "Đã đổi nhạc chuông. Bấm \"Gửi thử thông báo\" để nghe.", Toast.LENGTH_LONG).show()
+            return
+        }
         val uri = data?.data ?: return
         try {
             if (requestCode == CREATE_BACKUP) {
