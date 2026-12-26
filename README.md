@@ -29,17 +29,6 @@ Chép APK sang điện thoại và cài; nếu máy hỏi, hãy cho phép "Cài 
 - Ô **Nguồn thu / Mục đích chi** và **Ghi chú**: hiện bàn phím chữ. Phím Next/Xong trên bàn phím chuyển ô và lưu.
 - Bàn phím tự bật khi mở biểu mẫu (kể cả khi nhấn THU / CHI từ widget).
 
-## Tạo APK bằng Android Studio (tùy chọn)
-
-1. Cài Android Studio bản ổn định và Android SDK Platform 35.
-2. Giải nén thư mục `ThuChiPro`.
-3. Android Studio → **Open** → chọn thư mục `ThuChiPro`.
-4. Chờ Gradle Sync hoàn tất.
-5. Chọn **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-6. APK debug nằm tại `app/build/outputs/apk/debug/app-debug.apk`.
-
-Có thể dùng Android Studio để cài trực tiếp lên điện thoại qua USB. Để tạo bản phát hành có chữ ký riêng: **Build → Generate Signed Bundle / APK**.
-
 ## Thêm widget
 Sau khi cài ứng dụng, nhấn giữ vùng trống trên màn hình chính Android → **Tiện ích/Widgets** → tìm **ThuChi Pro** → kéo widget ra màn hình chính.
 
