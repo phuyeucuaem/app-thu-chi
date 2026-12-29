@@ -42,7 +42,10 @@ class MainActivity : Activity() {
 
     private var tab = 0
     private var insL = 0; private var insT = 0; private var insR = 0; private var insB = 0
-    private val CREATE_BACKUP = 71; private val RESTORE_BACKUP = 72; private val PICK_RINGTONE = 73
+    private val CREATE_BACKUP = 71; private val RESTORE_BACKUP = 72; private val PICK_RINGTONE = 73; private val EXPORT_XLSX = 74
+    private var exportRange = Export.ALL
+    /** Bật khi người dùng sang màn hình cài đặt hệ thống (cấp quyền thông báo...): quay lại thì vẽ lại để hiện trạng thái mới. */
+    var reloadOnResume = false
 
     private val LABELS = arrayOf("Nhập vào", "Lịch", "Báo cáo", "Tiện ích", "Khác")
     private val ICONS = intArrayOf(R.drawable.ic_nav_edit, R.drawable.ic_nav_calendar, R.drawable.ic_nav_report, R.drawable.ic_nav_apps, R.drawable.ic_nav_more)
@@ -57,6 +60,7 @@ class MainActivity : Activity() {
         buildFrame()
         showTab(tab)
         ThuChiWidget.refresh(this)
+        EventWidget.refresh(this)       // đếm ngược của widget sự kiện luôn mới khi mở app
         TelegramBackup.schedule(this)   // bảo đảm báo thức sao lưu 00:00 luôn còn hiệu lực
         Reminder.schedule(this)         // bảo đảm báo thức nhắc ghi chi tiêu luôn còn hiệu lực
         try { EventAlarms.scheduleAll(this) } catch (e: Exception) { }   // bảo đảm báo thức các sự kiện luôn còn hiệu lực
@@ -65,6 +69,17 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt("tab", tab) }
+    /** Mỗi lần mở / quay lại app: ghi các khoản thu chi lặp lại đã đến hạn (nếu báo thức chưa kịp ghi) và hẹn lần kế tiếp. */
+    override fun onResume() {
+        super.onResume()
+        if (reloadOnResume) { reloadOnResume = false; reload() }
+        try {
+            val made = Recurring.run(this)
+            Recurring.schedule(this)
+            if (made.isNotEmpty()) { reload(); Toast.makeText(this, "Đã tự ghi ${made.size} khoản thu chi lặp lại", Toast.LENGTH_LONG).show() }
+        } catch (e: Exception) { }
+    }
+
     override fun onNewIntent(intent: Intent?) { super.onNewIntent(intent); setIntent(intent); handleQuick() }
 
     // Nút Quay lại: đang ở tab khác thì về tab Nhập vào trước, bấm lần nữa mới thoát app
@@ -78,9 +93,10 @@ class MainActivity : Activity() {
     private fun handleQuick() {
         val t = intent.getStringExtra("quick_type")
         if (t == "THU" || t == "CHI") { intent.removeExtra("quick_type"); showEntry(t) }
-        if (intent.getStringExtra(EventAlarms.EXTRA_OPEN) != null) {
+        val open = intent.getStringExtra(EventAlarms.EXTRA_OPEN)
+        if (open != null) {
             intent.removeExtra(EventAlarms.EXTRA_OPEN)
-            utilityScreen.openEvents(); showTab(3)
+            utilityScreen.openEvents(open == "new"); showTab(3)      // "new" = bấm dấu + trên widget: mở thẳng trang thêm sự kiện
         }
     }
 
@@ -279,6 +295,19 @@ class MainActivity : Activity() {
         startActivityForResult(i, RESTORE_BACKUP)
     }
 
+    /** Xuất giao dịch (và sổ nợ) ra tệp Excel .xlsx: chọn khoảng thời gian rồi chọn nơi lưu. */
+    fun exportExcel() {
+        AlertDialog.Builder(this).setTitle("Xuất Excel: chọn khoảng thời gian")
+            .setItems(Export.RANGE_LABELS.toTypedArray()) { _, which ->
+                exportRange = which
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    .putExtra(Intent.EXTRA_TITLE, "ThuChi_${Export.fileLabel(which, System.currentTimeMillis())}_$stamp.xlsx")
+                try { startActivityForResult(i, EXPORT_XLSX) } catch (e: Exception) { Toast.makeText(this, "Máy không có trình chọn tệp", Toast.LENGTH_LONG).show() }
+            }.setNegativeButton("Hủy", null).show()
+    }
+
     /** Mở trình chọn nhạc chuông của hệ thống để chọn bài báo sự kiện; kết quả về onActivityResult. */
     fun pickRingtone() {
         val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
@@ -304,14 +333,18 @@ class MainActivity : Activity() {
         }
         val uri = data?.data ?: return
         try {
-            if (requestCode == CREATE_BACKUP) {
+            if (requestCode == EXPORT_XLSX) {
+                val bytes = Export.build(Store.all(this), Debts.all(this), exportRange)
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                Toast.makeText(this, "Đã xuất tệp Excel", Toast.LENGTH_LONG).show()
+            } else if (requestCode == CREATE_BACKUP) {
                 contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(Store.export(this)) }
                 Toast.makeText(this, "Đã xuất bản sao dữ liệu", Toast.LENGTH_LONG).show()
             } else if (requestCode == RESTORE_BACKUP) {
                 val json = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return
                 AlertDialog.Builder(this).setTitle("Khôi phục dữ liệu?").setMessage("Dữ liệu hiện tại sẽ được thay thế bằng bản sao đã chọn.")
                     .setNegativeButton("Hủy", null).setPositiveButton("Khôi phục") { _, _ ->
-                        try { Store.replace(this, json); try { EventAlarms.scheduleAll(this) } catch (e: Exception) { }; reload(); Toast.makeText(this, "Khôi phục thành công", Toast.LENGTH_LONG).show() }
+                        try { Store.replace(this, json); try { EventAlarms.scheduleAll(this); Recurring.run(this); Recurring.schedule(this) } catch (e: Exception) { }; reload(); Toast.makeText(this, "Khôi phục thành công", Toast.LENGTH_LONG).show() }
                         catch (e: Exception) { Toast.makeText(this, "Tệp sao lưu không hợp lệ", Toast.LENGTH_LONG).show() }
                     }.show()
             }

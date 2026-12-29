@@ -59,7 +59,10 @@ object Events {
     fun all(c: Context): MutableList<EventItem> =
         try { parse(JSONArray(prefs(c).getString(KEY, "[]") ?: "[]")) } catch (e: Exception) { mutableListOf() }
 
-    fun save(c: Context, list: List<EventItem>) { prefs(c).edit().putString(KEY, toJson(list).toString()).apply() }
+    fun save(c: Context, list: List<EventItem>) {
+        prefs(c).edit().putString(KEY, toJson(list).toString()).apply()
+        EventWidget.refresh(c)          // widget "Sự kiện sắp tới" luôn khớp với danh sách mới
+    }
 
     fun get(c: Context, id: String): EventItem? = all(c).firstOrNull { it.id == id }
 

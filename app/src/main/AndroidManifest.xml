@@ -35,11 +35,18 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:screenOrientation="portrait" />
-        <receiver android:name=".ThuChiWidget" android:exported="true">
+        <receiver android:name=".ThuChiWidget" android:exported="true" android:label="Thu Chi - Tổng thu chi">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
+        <!-- Widget thứ hai: Sự kiện sắp tới. ACTION_TICK do app tự hẹn để làm mới đúng lúc sự kiện qua / sang ngày mới -->
+        <receiver android:name=".EventWidget" android:exported="true" android:label="Thu Chi - Sự kiện sắp tới">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_events_info" />
         </receiver>
         <receiver android:name=".BackupReceiver" android:exported="false">
             <intent-filter>
@@ -55,5 +62,16 @@
                 <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
         </receiver>
+
+        <!-- Đọc thông báo "biến động số dư" của MB Bank để tự ghi thu chi. Chạy khi người dùng cấp quyền Truy cập thông báo cho app. -->
+        <service
+            android:name=".BankNotificationService"
+            android:exported="true"
+            android:label="Thu Chi - Tự ghi thu chi từ thông báo MB Bank"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

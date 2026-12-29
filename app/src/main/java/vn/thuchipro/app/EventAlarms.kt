@@ -112,6 +112,7 @@ object EventAlarms {
         val due = e.offsets.mapNotNull { o -> Events.nextFire(e, o, planned - 1000)?.let { t -> if (t <= planned + 1000) Pair(o, t) else null } }
         // Đặt mốc kế tiếp TRƯỚC khi phát thông báo để chuỗi nhắc không đứt dù việc phát thông báo gặp lỗi
         schedule(c, e, maxOf(now, planned + 1000))
+        EventWidget.refresh(c, now)
         if (!e.enabled || !Reminder.allowed(c)) return
         if (planned > 0 && now - planned > STALE_MS) return
         due.forEach { (o, t) -> try { postAlert(c, alertOf(e, o, t + o * 60_000L, false)) } catch (ex: Exception) { } }

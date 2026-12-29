@@ -41,6 +41,9 @@ class EventScreen(private val a: MainActivity, private val ui: Ui) {
     private val PRESETS = listOf(0, 5, 10, 15, 30, 60, 120, 1440)
     private val REPEATS = listOf(Events.NONE to "Một lần", Events.DAILY to "Hằng ngày", Events.WEEKLY to "Hằng tuần", Events.MONTHLY to "Hằng tháng", Events.YEARLY to "Hằng năm")
 
+    /** Mở thẳng trang thêm sự kiện mới (từ dấu + trên widget). */
+    fun startNew() { draft = newDraft(); isNew = true }
+
     /** Tiêu đề thanh trên cùng. */
     fun title(): String = if (draft == null) "Sự kiện & Nhắc nhở" else if (isNew) "Thêm sự kiện" else "Sửa sự kiện"
 

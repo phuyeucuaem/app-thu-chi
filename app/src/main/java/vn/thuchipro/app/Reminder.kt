@@ -199,6 +199,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 try { Reminder.fire(app, intent.getIntExtra("slot", 0), intent.getLongExtra("planned", 0L)) } catch (e: Exception) { }
             }
             Reminder.ACTION_NO_SPEND -> Reminder.markNoSpend(app)
+            BankAuto.ACTION_UNDO -> BankAuto.undo(app, intent.getStringExtra(BankAuto.EXTRA_ID), intent.getIntExtra(BankAuto.EXTRA_NID, 0))   // bấm Hoàn tác ở thông báo tự ghi
+            Recurring.ACTION_RUN -> Recurring.onAlarm(app)       // đến hạn khoản thu chi lặp lại: tự ghi
             EventAlarms.ACTION_FIRE -> {
                 val id = intent.getStringExtra("id") ?: return
                 try { EventAlarms.onFire(app, id, intent.getLongExtra("planned", 0L)) } catch (e: Exception) { }
@@ -217,6 +219,8 @@ class ReminderReceiver : BroadcastReceiver() {
             else -> {
                 Reminder.schedule(app)
                 try { EventAlarms.scheduleAll(app) } catch (e: Exception) { }
+                Recurring.onAlarm(app)         // ghi bù các khoản lặp lại đến hạn lúc máy tắt, rồi hẹn lại
+                EventWidget.refresh(app)       // khởi động máy / đổi giờ / cập nhật app: hẹn lại lần làm mới của widget sự kiện
             }
         }
     }
