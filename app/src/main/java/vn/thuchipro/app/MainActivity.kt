@@ -62,6 +62,7 @@ class MainActivity : Activity() {
         ThuChiWidget.refresh(this)
         EventWidget.refresh(this)       // đếm ngược của widget sự kiện luôn mới khi mở app
         TelegramBackup.schedule(this)   // bảo đảm báo thức sao lưu 00:00 luôn còn hiệu lực
+        try { if (BankAuto.tidyOldNotes(this) > 0) reload() } catch (e: Exception) { }   // một lần: lọc mã ngân hàng khỏi ghi chú đã tự ghi
         Reminder.schedule(this)         // bảo đảm báo thức nhắc ghi chi tiêu luôn còn hiệu lực
         try { EventAlarms.scheduleAll(this) } catch (e: Exception) { }   // bảo đảm báo thức các sự kiện luôn còn hiệu lực
         Reminder.ensurePermission(this) // Android 13+: hỏi quyền hiện thông báo (chỉ hỏi một lần tự động)
@@ -85,7 +86,7 @@ class MainActivity : Activity() {
     // Nút Quay lại: đang ở tab khác thì về tab Nhập vào trước, bấm lần nữa mới thoát app
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
     override fun onBackPressed() {
-        if (tab == 3 && utilityScreen.back()) reload()        // đang ở trang con của Tiện ích: về danh sách tiện ích
+        if ((tab == 3 && utilityScreen.back()) || (tab == 4 && moreScreen.back())) reload()   // đang ở trang con của Tiện ích / Khác: về danh sách
         else if (tab != 0) showTab(0) else super.onBackPressed()
     }
 
@@ -144,7 +145,7 @@ class MainActivity : Activity() {
 
     private fun showTab(i: Int, scrollY: Int = 0) {
         tab = i
-        titleView.text = if (i == 3) utilityScreen.title() else LABELS[i]
+        titleView.text = when (i) { 3 -> utilityScreen.title(); 4 -> moreScreen.title(); else -> LABELS[i] }
         content.removeAllViews()
         val v: View = when (i) {
             0 -> entryScreen.build()
@@ -172,7 +173,7 @@ class MainActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 if (sel) background = ui.round(Pal.select, 30)     // viên sáng bo tròn sau mục đang chọn
-                setOnClickListener { if (i != tab) showTab(i) else if (i == 3 && utilityScreen.back()) reload() }
+                setOnClickListener { if (i != tab) showTab(i) else if ((i == 3 && utilityScreen.back()) || (i == 4 && moreScreen.back())) reload() }
             }
             item.addView(ImageView(this).apply { setImageResource(ICONS[i]); setColorFilter(color) }, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))
             // Chữ rộng vừa đủ và căn giữa ngay dưới biểu tượng (trước đây chữ bị căn trái nên lệch so với biểu tượng)

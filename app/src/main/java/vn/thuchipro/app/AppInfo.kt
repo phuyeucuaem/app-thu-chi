@@ -8,7 +8,7 @@ package vn.thuchipro.app
  * Mỗi bản mới: tăng VERSION và đổi TITLE ở đây (đừng sửa số ở chỗ khác).
  */
 object AppInfo {
-    const val VERSION = "1.5"
-    const val TITLE = "Tự ghi MB Bank"
+    const val VERSION = "1.8"
+    const val TITLE = "Lịch sử phiên bản"
     const val LABEL = "Thu Chi v$VERSION - $TITLE"
 }

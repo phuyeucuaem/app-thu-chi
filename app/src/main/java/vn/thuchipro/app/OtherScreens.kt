@@ -6,14 +6,12 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-/** Tab "Tiện ích": danh sách tiện ích (Tính lương, Sự kiện & Nhắc nhở, Thu chi lặp lại, Sổ nợ). */
+/** Tab "Tiện ích": danh sách tiện ích (Tính lương, Sự kiện & Nhắc nhở, Sổ nợ). Thu chi lặp lại và Tự ghi từ MB Bank nằm ở tab Khác. */
 class UtilityScreen(private val a: MainActivity, private val ui: Ui) {
-    private var page = 0                       // 0 = danh sách tiện ích, 1 = Tính lương, 2 = Sự kiện & Nhắc nhở, 3 = Thu chi lặp lại, 4 = Sổ nợ, 5 = Tự ghi từ MB Bank
+    private var page = 0                       // 0 = danh sách tiện ích, 1 = Tính lương, 2 = Sự kiện & Nhắc nhở, 4 = Sổ nợ
     private val salary = SalaryScreen(a, ui)
     private val events = EventScreen(a, ui)
-    private val recurring = RecurringScreen(a, ui)
     private val debts = DebtScreen(a, ui)
-    private val bank = BankScreen(a, ui)
 
     /** Nút Quay lại / bấm lại tab Tiện ích: lùi một bước (lịch -> danh sách người -> danh sách tiện ích). Trả về true nếu đã xử lý. */
     fun back(): Boolean {
@@ -29,9 +27,9 @@ class UtilityScreen(private val a: MainActivity, private val ui: Ui) {
     fun openEvents(startNew: Boolean = false) { page = 2; if (startNew) events.startNew() }
 
     /** Tiêu đề thanh trên cùng: tên mục đang mở, còn ở danh sách thì là "Tiện ích". */
-    fun title(): String = when (page) { 1 -> "Tính lương"; 2 -> events.title(); 3 -> recurring.title(); 4 -> debts.title(); 5 -> bank.title(); else -> "Tiện ích" }
+    fun title(): String = when (page) { 1 -> "Tính lương"; 2 -> events.title(); 4 -> debts.title(); else -> "Tiện ích" }
 
-    fun build(): View = when (page) { 1 -> salary.build(); 2 -> events.build(); 3 -> recurring.build(); 4 -> debts.build(); 5 -> bank.build(); else -> menu() }
+    fun build(): View = when (page) { 1 -> salary.build(); 2 -> events.build(); 4 -> debts.build(); else -> menu() }
 
     /** Một dòng của danh sách tiện ích: tên, mô tả, dấu ›; bấm để mở trang [target]. */
     private fun menuRow(title: String, sub: String, target: Int): View {
@@ -68,12 +66,7 @@ class UtilityScreen(private val a: MainActivity, private val ui: Ui) {
         evRow.addView(ui.txt("›", 24f, Pal.muted).apply { setPadding(ui.dp(10), 0, 0, 0) })
         group.addView(evRow)
         group.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))
-        val rec = Recurring.all(a).filter { it.enabled }
-        group.addView(menuRow("Thu chi lặp lại", if (rec.isEmpty()) "Tiền nhà, tiền mạng, lương... tự ghi vào Thu Chi đúng hạn" else "Tự ghi đúng hạn · ${rec.size} khoản đang chạy", 3))
-        group.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))
         val dl = Debts.all(a)
-        group.addView(menuRow("Tự ghi từ MB Bank", if (BankAuto.enabled(a)) BankAuto.statusLine(a) else "Đọc thông báo biến động số dư của MB Bank, tự ghi thu chi", 5))
-        group.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))
         group.addView(menuRow("Sổ nợ", if (dl.isEmpty()) "Ai nợ mình, mình nợ ai, trả dần và nhắc hạn trả" else "Họ nợ mình ${Store.money(Debts.totalRemaining(dl, true))} · Mình nợ họ ${Store.money(Debts.totalRemaining(dl, false))}", 4))
         body.addView(group)
         scroll.addView(body)
@@ -81,16 +74,43 @@ class UtilityScreen(private val a: MainActivity, private val ui: Ui) {
     }
 }
 
-/** Tab "Khác": sao lưu, khôi phục, sao lưu qua Telegram, nhắc nhở và thông tin tác giả. */
+/** Tab "Khác": tự động ghi (Thu chi lặp lại, Tự ghi từ MB Bank), sao lưu, khôi phục, sao lưu qua Telegram, nhắc nhở, lịch sử phiên bản và thông tin tác giả. */
 class MoreScreen(private val a: MainActivity, private val ui: Ui) {
     private val telegram = TelegramDialogs(a, ui)
     private val reminder = ReminderDialogs(a, ui)
+    private val recurring = RecurringScreen(a, ui)
+    private val bank = BankScreen(a, ui)
+    private val versions = VersionDialog(a, ui)
+    private var page = 0                       // 0 = danh sách của tab Khác, 3 = Thu chi lặp lại, 5 = Tự ghi từ MB Bank
 
-    fun build(): View {
+    /** Nút Quay lại / bấm lại tab Khác: đang ở trang con thì về danh sách. Trả về true nếu đã xử lý. */
+    fun back(): Boolean {
+        if (page == 0) return false
+        page = 0
+        return true
+    }
+
+    /** Tiêu đề thanh trên cùng: tên mục đang mở, còn ở danh sách thì là "Khác". */
+    fun title(): String = when (page) { 3 -> recurring.title(); 5 -> bank.title(); else -> "Khác" }
+
+    fun build(): View = when (page) { 3 -> recurring.build(); 5 -> bank.build(); else -> menu() }
+
+    private fun menu(): View {
         val scroll = ScrollView(a)
         val body = ui.col().apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(24)) }
 
-        body.addView(ui.txt("DỮ LIỆU", 13f, Pal.muted, true).apply { setPadding(0, 0, 0, ui.dp(8)) })
+        // Tự động ghi thu chi: khoản lặp lại đúng hạn và đọc thông báo biến động số dư của MB Bank
+        body.addView(ui.txt("TỰ ĐỘNG GHI", 13f, Pal.muted, true).apply { setPadding(0, 0, 0, ui.dp(8)) })
+        val autoGroup = ui.col().apply { background = ui.round(Pal.panel, 14) }
+        val rec = Recurring.all(a).filter { it.enabled }
+        autoGroup.addView(item("Thu chi lặp lại", if (rec.isEmpty()) "Tiền nhà, tiền mạng, lương... tự ghi vào Thu Chi đúng hạn" else "Tự ghi đúng hạn · ${rec.size} khoản đang chạy", Pal.muted, null) { page = 3; a.reload() })
+        autoGroup.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))
+        val bankWarn = BankAuto.enabled(a) && !BankAuto.granted(a)
+        autoGroup.addView(item("Tự ghi từ MB Bank", if (BankAuto.enabled(a)) BankAuto.statusLine(a) else "Đọc thông báo biến động số dư của MB Bank, tự ghi thu chi",
+            if (bankWarn) Pal.orange else Pal.muted, null) { page = 5; a.reload() })
+        body.addView(autoGroup)
+
+        body.addView(ui.txt("DỮ LIỆU", 13f, Pal.muted, true).apply { setPadding(0, ui.dp(22), 0, ui.dp(8)) })
         val group = ui.col().apply { background = ui.round(Pal.panel, 14) }
         group.addView(item("Sao lưu dữ liệu", "Xuất toàn bộ dữ liệu (giao dịch, tính lương, sự kiện, khoản lặp lại, sổ nợ) ra một tệp", Pal.muted, null) { a.backupExport() })
         group.addView(ui.divider(), ui.lpM(-1, ui.dp(1), 0f, 16, 0, 16, 0))
@@ -117,7 +137,10 @@ class MoreScreen(private val a: MainActivity, private val ui: Ui) {
 
         val n = Store.all(a).size
         body.addView(ui.txt("Hiện có $n giao dịch.", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), 0) })
-        body.addView(ui.txt(AppInfo.LABEL, 12.5f, Pal.dim).apply { setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0) })
+        // Lịch sử phiên bản: dòng phụ là bản đang dùng ("Thu Chi vX.Y - Tên"); bấm dòng hoặc dấu "!" để xem từng bản đã cập nhật gì
+        val verGroup = ui.col().apply { background = ui.round(Pal.panel, 14) }
+        verGroup.addView(item("Lịch sử phiên bản", AppInfo.LABEL, Pal.muted, ui.badge("!", Pal.orange, 28) { versions.show() }) { versions.show() })
+        body.addView(verGroup, ui.lpM(-1, -2, 0f, 0, 12, 0, 0))
         body.addView(ui.txt("Tác giả: Trần Phú", 12.5f, Pal.muted).apply { setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0) })
         body.addView(ui.txt("Telegram: @DINOMMO", 12.5f, Pal.blue, true).apply {
             setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(8)); setOnClickListener { a.openLink("https://t.me/DINOMMO") }

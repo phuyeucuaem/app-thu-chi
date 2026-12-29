@@ -27,8 +27,9 @@ class BankTx(
     val balance: Long?,         // số dư sau giao dịch (SD)
     val partyName: String,      // người chuyển (TU) hoặc người nhận (DEN)
     val partyNumber: String,    // số tài khoản / số điện thoại của người đó (nếu có)
-    val desc: String,           // nội dung chuyển khoản (ND), đã bỏ phần "Ma GD ..."
-    val code: String            // mã giao dịch (Ma GD), có thể rỗng
+    val desc: String,           // nội dung chuyển khoản (ND) đã lọc bỏ các mã của ngân hàng (Ma GD, mã tham chiếu...)
+    val code: String,           // mã giao dịch (Ma GD), có thể rỗng
+    val keyDesc: String = desc  // nội dung theo cách đọc của v1.5, CHỈ dùng tạo khóa chống trùng (giữ nguyên để giao dịch đã ghi trước đó không bị ghi lại)
 )
 
 object BankParser {
@@ -40,7 +41,13 @@ object BankParser {
     private val DESC = Regex("""\|\s*ND\s*:\s*(.*)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val CODE = Regex("""Ma\s*GD\s+(\S+)""", RegexOption.IGNORE_CASE)
     private val CODE_TAIL = Regex("""[\s\-–]*Ma\s*GD\s+\S+\s*$""", RegexOption.IGNORE_CASE)
-    private val NAME_NUMBER = Regex("""^(.*?)\s*-\s*(\d{6,})\s*$""")
+    // lọc mã vô nghĩa của ngân hàng khỏi nội dung
+    private val MAGD_TAIL = Regex("""[\s\-–.]*\bMa\s*GD\b.*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val CT_CLAUSE = Regex("""[\s.]*\bCT\s+tu\s+.+?\s+toi\s+.+?\s+tai\s+\S+""", RegexOption.IGNORE_CASE)   // "CT tu <stk> <tên> toi <stk> <tên> tai MB"
+    private val LEAD_DOTTED = Regex("""^[A-Z]{3,6}\.\d[\d.]*""")                                                       // "MBVCB.17766506994.739314."
+    private val LEAD_CHANNEL = Regex("""^(?:MB[A-Z]{2,4}|IBFT)\b[\s.:\-–]*""")                                           // "MBCT ", "IBFT "
+    private val EDGE = Regex("""^[\s.,;:|\-–]+|[\s.,;:|\-–]+$""")
+    private val SPACES = Regex("""\s+""")
 
     /** Nội dung có đúng dạng thông báo biến động số dư của MB ("GD: ±số tiền VND" và "SD: ... VND") không. */
     fun looksLikeTransaction(text: String): Boolean = GD.containsMatchIn(text) && SD.containsMatchIn(text)
@@ -61,11 +68,46 @@ object BankParser {
             c.timeInMillis
         } catch (e: Exception) { fallbackTime }
         val party = PARTY.find(text)?.groupValues?.get(1)?.trim() ?: ""
-        val nn = NAME_NUMBER.find(party)
+        val (name, number) = splitParty(party)
         val rawDesc = DESC.find(text)?.groupValues?.get(1)?.trim() ?: ""
         return BankTx(ACCOUNT.find(text)?.groupValues?.get(1) ?: "", income, amount, time, SD.find(text)?.let { digits(it.groupValues[1]) },
-            nn?.groupValues?.get(1)?.trim() ?: party, nn?.groupValues?.get(2) ?: "",
-            rawDesc.replace(CODE_TAIL, "").trim(), CODE.find(rawDesc)?.groupValues?.get(1) ?: "")
+            name, number, cleanDesc(rawDesc), CODE.find(rawDesc)?.groupValues?.get(1) ?: "", rawDesc.replace(CODE_TAIL, "").trim())
+    }
+
+    /** Tách "TÊN - MÃ" thành (tên, mã): mã là chuỗi liền không có khoảng trắng, có số, dài từ 6 ký tự (số tài khoản, số điện thoại, mã ví che dạng "ZLP263631XXX2169"). Không có mã thì giữ nguyên tên. */
+    fun splitParty(raw: String): Pair<String, String> {
+        val s = raw.replace(SPACES, " ").trim()
+        val i = s.lastIndexOf(" - ")
+        if (i > 0) {
+            val tail = s.substring(i + 3).trim()
+            if (tail.length >= 6 && tail.none { it.isWhitespace() } && tail.any { it.isDigit() } && tail.all { it.isLetterOrDigit() || it in "._*/-" })
+                return Pair(s.substring(0, i).trim(), tail)
+        }
+        return Pair(s, "")
+    }
+
+    /** Một chuỗi liền có dạng mã tham chiếu của ngân hàng ("S2Q3JNUX/880736", "ZLP263631XXX2169") chứ không phải chữ người gõ. */
+    private fun isRefToken(tok: String): Boolean {
+        val t = tok.trim('.', ',', ';', ':', '-', '–', '(', ')', '[', ']')
+        if (t.length < 8) return false
+        val digits = t.count { it.isDigit() }
+        if (digits == 0 || t.none { it.isLetter() }) return false
+        if (t.contains('/')) {
+            // mã dạng "S2Q3JNUX/880736": nhiều chữ HOA lẫn số. "T12/2026" hay "thang12/2026" (do người gõ) thì giữ lại
+            return t.count { it.isLetter() } >= 3 && digits >= 5 && (t.none { it.isLowerCase() } || t.count { it.isUpperCase() } >= 2)
+        }
+        return t.length >= 10 && digits >= 3 && t.none { it.isLowerCase() } && t.all { it.isLetterOrDigit() || it in "._-" }
+    }
+
+    /**
+     * Lọc nội dung chuyển khoản: bỏ "Ma GD ...", câu "CT tu <stk> <tên> toi <stk> <tên> tai MB", tiền tố kênh ("MBVCB.17766506994.739314.", "MBCT")
+     * và các mã tham chiếu ("S2Q3JNUX/880736"), chỉ giữ phần chữ người chuyển viết. Chạy lại trên kết quả đã lọc thì không đổi.
+     */
+    fun cleanDesc(raw: String): String {
+        var s = raw.replace('\n', ' ').replace('\r', ' ').replace(MAGD_TAIL, "").replace(CT_CLAUSE, "").trim()
+        s = s.replace(LEAD_DOTTED, "").trim().replace(LEAD_CHANNEL, "")
+        s = s.split(SPACES).filter { it.isNotEmpty() && !isRefToken(it) }.joinToString(" ")
+        return s.replace(EDGE, "").trim()
     }
 
     /** Chữ thường, bỏ dấu tiếng Việt (đ → d) để so khớp từ khóa không phân biệt hoa thường và dấu. */
@@ -203,7 +245,7 @@ object BankAuto {
     // ================================================================ xử lý thông báo
 
     private fun keyOf(tx: BankTx): String =
-        listOf(tx.account, if (tx.income) tx.amount else -tx.amount, tx.time / 60_000, tx.balance ?: -1L, tx.code, tx.desc.hashCode()).joinToString("|")
+        listOf(tx.account, if (tx.income) tx.amount else -tx.amount, tx.time / 60_000, tx.balance ?: -1L, tx.code, tx.keyDesc.hashCode()).joinToString("|")
 
     private fun seen(c: Context, key: String): Boolean = try {
         val a = JSONArray(prefs(c).getString("keys", "[]") ?: "[]"); (0 until a.length()).any { a.getString(it) == key }
@@ -249,6 +291,32 @@ object BankAuto {
     fun noteOf(tx: BankTx): String =
         ("MB Bank · " + (if (tx.income) "từ " else "đến ") + tx.partyName.ifBlank { "?" } + (if (tx.desc.isBlank()) "" else " · " + tx.desc)).take(200)
 
+    /** Lọc lại ghi chú do app tự ghi từ bản trước (còn mã ngân hàng): "MB Bank · đến TÊN - MÃ · nội dung có mã" -> "MB Bank · đến TÊN · nội dung". Ghi chú không phải của app thì giữ nguyên. */
+    fun tidyNote(note: String): String {
+        val head = "MB Bank · "
+        if (!note.startsWith(head)) return note
+        val rest = note.substring(head.length)
+        val i = rest.indexOf(" · ")
+        val partyPart = if (i < 0) rest else rest.substring(0, i)
+        val descPart = if (i < 0) "" else rest.substring(i + 3)
+        val dir = listOf("từ ", "đến ").firstOrNull { partyPart.startsWith(it) } ?: return note
+        val name = BankParser.splitParty(partyPart.removePrefix(dir)).first.ifBlank { "?" }
+        val d = BankParser.cleanDesc(descPart)
+        return (head + dir + name + (if (d.isBlank()) "" else " · $d")).take(200)
+    }
+
+    /** Chạy một lần sau khi cập nhật: lọc lại ghi chú các khoản đã tự ghi trước đó. Trả về số khoản đã sửa. */
+    fun tidyOldNotes(c: Context): Int {
+        val p = prefs(c)
+        if (p.getInt("tidied", 0) >= 1) return 0
+        val all = Store.all(c)
+        var n = 0
+        val out = all.map { e -> val t = tidyNote(e.note); if (t != e.note) { n++; e.copy(note = t) } else e }
+        if (n > 0) Store.save(c, out)
+        p.edit().putInt("tidied", 1).apply()
+        return n
+    }
+
     /** Mô tả để xem thử (không ghi gì): đọc được gì và sẽ ghi vào mục nào. */
     fun preview(c: Context, text: String): String {
         if (!BankParser.looksLikeTransaction(text)) return "Không phải dạng thông báo biến động số dư của MB Bank (cần có \"GD: ±số tiền VND\" và \"SD: số dư VND\")."
@@ -259,7 +327,7 @@ object BankAuto {
             (if (tx.balance != null) "• Số dư sau giao dịch: ${Store.money(tx.balance)}\n" else "") +
             "• ${if (tx.income) "Từ" else "Đến"}: ${tx.partyName.ifBlank { "(không rõ)" }}${if (tx.partyNumber.isBlank()) "" else " (${tx.partyNumber})"}\n" +
             "• Nội dung: ${tx.desc.ifBlank { "(trống)" }}\n" +
-            (if (tx.code.isNotBlank()) "• Mã GD: ${tx.code}\n" else "") +
+            "• Ghi chú sẽ lưu: ${noteOf(tx)}\n" +
             "\n" + if (d.skip) "→ Khớp luật \"${d.rule?.keyword}\": BỎ QUA, không ghi." else
                 "→ Sẽ ghi " + (if (tx.income) "THU" else "CHI") + " vào mục \"${d.category}\"" + (if (d.rule != null) " (luật \"${d.rule.keyword}\")" else " (mục mặc định)") + "."
     }
