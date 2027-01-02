@@ -284,6 +284,7 @@ object BankAuto {
         if (!tx.income && Dates.dayKey(tx.time) == Dates.dayKey(now)) Reminder.clearNotification(c)
         addLog(c, now, RECORDED, body)
         try { if (Reminder.allowed(c)) notifyRecorded(c, e) } catch (ex: Exception) { }
+        try { BankVoice.announce(c, tx, postTime, now) } catch (ex: Throwable) { }      // "ting ting" + đọc số tiền (lỗi âm thanh không ảnh hưởng việc ghi)
         return Outcome(RECORDED, e, tx)
     }
 
@@ -329,7 +330,8 @@ object BankAuto {
             "• Nội dung: ${tx.desc.ifBlank { "(trống)" }}\n" +
             "• Ghi chú sẽ lưu: ${noteOf(tx)}\n" +
             "\n" + if (d.skip) "→ Khớp luật \"${d.rule?.keyword}\": BỎ QUA, không ghi." else
-                "→ Sẽ ghi " + (if (tx.income) "THU" else "CHI") + " vào mục \"${d.category}\"" + (if (d.rule != null) " (luật \"${d.rule.keyword}\")" else " (mục mặc định)") + "."
+                "→ Sẽ ghi " + (if (tx.income) "THU" else "CHI") + " vào mục \"${d.category}\"" + (if (d.rule != null) " (luật \"${d.rule.keyword}\")" else " (mục mặc định)") + "." +
+                (if (d.skip) "" else "\n→ Sẽ kêu \"ting ting\" rồi đọc: \"" + VietSpeech.sentence(tx.income, tx.amount, VietSpeech.BRAND_SHOWN) + "\"" + (if (BankVoice.enabled(c)) "" else " (đang tắt đọc to)"))
     }
 
     // ================================================================ thông báo "Đã ghi" + Hoàn tác

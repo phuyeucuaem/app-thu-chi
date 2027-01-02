@@ -52,6 +52,10 @@ class BankScreen(private val a: MainActivity, private val ui: Ui) {
         body.addView(card)
         body.addView(f.hint("Khi MB Bank báo biến động số dư, app đọc số tiền, giờ, người chuyển / nhận và nội dung rồi tự ghi một khoản thu (tiền vào) hoặc chi (tiền ra), kèm thông báo có nút Hoàn tác. Chỉ đọc thông báo của MB Bank, mọi thứ xử lý ngay trong máy, không gửi đi đâu."))
 
+        // ---- đọc to
+        body.addView(ui.section("ĐỌC TO KHI CÓ GIAO DỊCH"))
+        body.addView(voiceCard())
+
         // ---- mục mặc định
         body.addView(ui.section("MỤC MẶC ĐỊNH"))
         val defaults = ui.col().apply { background = ui.round(Pal.panel, 14) }
@@ -81,6 +85,48 @@ class BankScreen(private val a: MainActivity, private val ui: Ui) {
         body.addView(f.hint("Nếu thấy \"Không đọc được\", bấm vào dòng đó để thử đọc và gửi nội dung cho tác giả chỉnh lại. Nếu app không tự ghi khi máy ở chế độ tiết kiệm pin, hãy vào Cài đặt → Pin → đặt Thu Chi là \"Không hạn chế\"."))
         scroll.addView(body)
         return scroll
+    }
+
+    /** Công tắc đọc to + chế độ im lặng + nút nghe thử. */
+    private fun voiceCard(): View {
+        val card = f.card().apply { setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14)) }
+        val on = BankVoice.enabled(a)
+        val head = ui.row()
+        val left = ui.col()
+        left.addView(ui.txt("Đọc to khi có giao dịch", 16f, Color.WHITE, true))
+        val ex = if (on) Pal.green else Pal.muted
+        left.addView(ui.txt("Tiền ra: ting ting, \"" + VietSpeech.sentence(false, 35_000) + "\"", 13f, ex).apply { setPadding(0, ui.dp(4), 0, 0) })
+        left.addView(ui.txt("Tiền vào: ting ting, \"" + VietSpeech.sentence(true, 35_000, VietSpeech.BRAND_SHOWN) + "\"", 13f, ex).apply { setPadding(0, ui.dp(2), 0, 0) })
+        head.addView(left, ui.lp(0, -2, 1f))
+        val sw = Switch(a).apply { isChecked = on }
+        sw.setOnCheckedChangeListener { _, checked ->
+            if (checked != BankVoice.enabled(a)) { BankVoice.setEnabled(a, checked); a.reload() }
+        }
+        head.addView(sw)
+        card.addView(head)
+        if (on) {
+            card.addView(f.choice(listOf("Im lặng khi máy im lặng / rung", "Luôn đọc"), if (BankVoice.quiet(a)) 0 else 1, listOf(Pal.blue)) { BankVoice.setQuiet(a, it == 0) }, ui.lpM(-1, -2, 0f, 0, 12, 0, 0))
+            card.addView(ui.action("🔊  Nghe thử tiền ra", Pal.select) { testVoice(false) }, ui.lpM(-1, ui.dp(46), 0f, 0, 10, 0, 0))
+            card.addView(ui.action("🔊  Nghe thử tiền vào", Pal.select) { testVoice(true) }, ui.lpM(-1, ui.dp(46), 0f, 0, 8, 0, 2))
+        }
+        card.addView(f.hint("Kêu \"ting ting\" rồi đọc số tiền bằng giọng tiếng Việt có sẵn trong máy, không đọc tên người. Chỉ báo giao dịch vừa xảy ra. Âm lượng theo âm lượng đa phương tiện."))
+        return card
+    }
+
+    /** Kêu "ting ting" và đọc câu mẫu; máy chưa có giọng tiếng Việt thì hướng dẫn cài. */
+    private fun testVoice(income: Boolean) {
+        BankVoice.play(a, VietSpeech.sentence(income, 35_000)) { ok -> if (!ok) try { showVoiceMissing() } catch (e: Exception) { } }
+    }
+
+    private fun showVoiceMissing() {
+        AlertDialog.Builder(a).setTitle("Chưa có giọng đọc tiếng Việt")
+            .setMessage("Máy chưa có giọng đọc tiếng Việt, hoặc dữ liệu giọng chưa tải xong (tiếng \"ting ting\" vẫn kêu bình thường).\n\n" +
+                "Bấm \"Mở cài đặt giọng đọc\" và chọn bộ máy \"Dịch vụ giọng nói của Google\" → Cài đặt dữ liệu giọng nói → Tiếng Việt, rồi quay lại bấm Nghe thử. " +
+                "Nếu máy Samsung, có thể vào Cài đặt → Quản lý chung → Ngôn ngữ → Chuyển văn bản thành giọng nói để chọn và tải giọng.")
+            .setPositiveButton("Mở cài đặt giọng đọc") { _, _ ->
+                try { a.startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (e: Exception) { }
+            }
+            .setNegativeButton("Đóng", null).show()
     }
 
     private fun row(title: String, value: String, click: () -> Unit): View {

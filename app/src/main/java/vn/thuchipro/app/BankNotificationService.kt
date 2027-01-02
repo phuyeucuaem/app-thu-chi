@@ -12,6 +12,11 @@ class BankNotificationService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) { handle(sbn) }
 
+    override fun onDestroy() {
+        try { BankVoice.shutdown() } catch (e: Exception) { }
+        super.onDestroy()
+    }
+
     /** Dịch vụ vừa được nối (bật quyền, khởi động máy...): xét cả các thông báo đang nằm trên thanh thông báo; thông báo đã xử lý sẽ bị nhận ra là trùng. */
     override fun onListenerConnected() {
         try { activeNotifications?.forEach { handle(it) } } catch (e: Exception) { }

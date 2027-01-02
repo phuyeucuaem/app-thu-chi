@@ -68,27 +68,33 @@ object Store {
         val recurring = if (o.has("recurring")) Recurring.parse(o.getJSONArray("recurring")) else null
         val debts = if (o.has("debts")) Debts.parse(o.getJSONArray("debts")) else null
         val bank = if (o.has("bank")) BankAuto.parseBackup(o.getJSONObject("bank")) else null
+        val groups = if (o.has("catGroups")) CategoryGroups.parseBackup(o.getJSONObject("catGroups")) else null
+        val voice = if (o.has("voice")) BankVoice.parseBackup(o.getJSONObject("voice")) else null
         save(c, entries)
         if (pay != null) Payroll.replace(c, pay.first, pay.second)
         if (events != null) Events.replace(c, events)
         if (recurring != null) Recurring.replace(c, recurring)
         if (debts != null) Debts.replace(c, debts)       // đặt sau sự kiện: đồng bộ lại lời nhắc hạn trả nợ
         if (bank != null) BankAuto.restore(c, bank)
+        if (groups != null) CategoryGroups.restore(c, groups)
+        if (voice != null) BankVoice.restore(c, voice)
     }
 
     /**
      * Tệp sao lưu: mảng giao dịch như cũ; nếu có thêm dữ liệu khác thì dạng
-     * {"entries", "workers", "sheets", "events", "recurring", "debts", "bank"} (chỉ có khóa của phần nào đang có dữ liệu).
+     * {"entries", "workers", "sheets", "events", "recurring", "debts", "bank", "catGroups", "voice"} (chỉ có khóa của phần nào đang có dữ liệu).
      */
     fun export(c: Context): String {
-        val pay = Payroll.hasData(c); val ev = Events.hasData(c); val rec = Recurring.hasData(c); val debt = Debts.hasData(c); val bank = BankAuto.hasData(c)
-        if (!pay && !ev && !rec && !debt && !bank) return entriesJson(all(c)).toString(2)
-        val o = JSONObject().put("app", "ThuChi").put("version", 5).put("entries", entriesJson(all(c)))
+        val pay = Payroll.hasData(c); val ev = Events.hasData(c); val rec = Recurring.hasData(c); val debt = Debts.hasData(c); val bank = BankAuto.hasData(c); val cg = CategoryGroups.hasData(c); val vo = BankVoice.hasData(c)
+        if (!pay && !ev && !rec && !debt && !bank && !cg && !vo) return entriesJson(all(c)).toString(2)
+        val o = JSONObject().put("app", "ThuChi").put("version", 7).put("entries", entriesJson(all(c)))
         if (pay) o.put("workers", Payroll.workersBackup(c)).put("sheets", Payroll.sheetsBackup(c))
         if (ev) o.put("events", Events.backup(c))
         if (rec) o.put("recurring", Recurring.backup(c))
         if (debt) o.put("debts", Debts.backup(c))
         if (bank) o.put("bank", BankAuto.backup(c))
+        if (cg) o.put("catGroups", CategoryGroups.backup(c))
+        if (vo) o.put("voice", BankVoice.backup(c))
         return o.toString(2)
     }
 }
